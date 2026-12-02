@@ -103,6 +103,7 @@ main.wrap { padding-bottom: calc(var(--deck-h, 150px) + 24px + env(safe-area-ins
 .more .btn-quiet { width: 100%; }
 .more .btn-quiet + .btn-quiet { margin-top: 8px; }
 .more p { margin: 8px 0 0; font-size: 0.8125rem; color: var(--ink-soft); text-align: center; }
+.more .check { justify-content: center; margin-top: 12px; }
 
 .results { list-style: none; margin: 8px -16px 0; padding: 0; border-top: 1px solid var(--line); }
 .row {
@@ -362,13 +363,13 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       <input id="q" type="search" placeholder="곡 제목이나 가수" autocomplete="off" enterkeyhint="search" aria-label="검색어">
       <button type="submit" class="btn-primary">검색</button>
     </form>
-    <label class="check"><input type="checkbox" id="musicOnly" checked> 음악으로 분류된 영상만 찾기</label>
     <p id="msg" class="msg" role="status" aria-live="polite">검색하면 노래만 찾아 보여 줍니다. 곡을 누르면 마샬에서 재생합니다.</p>
     <ul id="results" class="results"></ul>
     <div id="videoWrap" class="more" hidden>
       <button type="button" id="videoShow" class="btn-quiet" hidden>함께 잡힌 영상 보기</button>
       <button type="button" id="videoSearch" class="btn-quiet">영상까지 넣어 다시 찾기</button>
-      <p>영상까지 넣어 다시 찾으면 하루 검색 횟수에서 1회를 더 씁니다.</p>
+      <label class="check" id="musicOnlyWrap"><input type="checkbox" id="musicOnly" checked> 영상은 음악으로 분류된 것만 찾기</label>
+      <p id="videoNote">영상까지 넣어 다시 찾으면 하루 검색 횟수에서 1회를 더 씁니다.</p>
     </div>
     <div id="moreWrap" class="more" hidden>
       <button type="button" id="more" class="btn-quiet">50곡 더 보기</button>
@@ -461,7 +462,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     <button type="button" id="npMake" class="btn-quiet field-btn">주소 만들기</button>
 
     <h3>노래 검색 서버 (실험)</h3>
-    <p class="group-help">직접 만든 중계 서버의 주소를 넣으면, 검색 탭이 YouTube Music의 노래 검색 결과를 받아 옵니다. YouTube가 공식으로 지원하는 방식이 아니어서 언제든 멈출 수 있고, 멈추면 지금의 검색으로 자동으로 돌아갑니다. 비워 두면 쓰지 않습니다.</p>
+    <p class="group-help">직접 만든 중계 서버의 주소를 넣으면, 검색·차트·가수 탭이 모두 이 서버를 거쳐 YouTube Music에서 먼저 받아 옵니다. YouTube가 공식으로 지원하는 방식이 아니어서 언제든 멈출 수 있고, 받지 못한 것은 기존 방식으로 자동으로 넘어갑니다. 비워 두면 쓰지 않습니다.</p>
     <div class="field">
       <label for="ytmUrl">노래 검색 서버 주소</label>
       <input id="ytmUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://이름.계정.workers.dev">
@@ -1041,13 +1042,15 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   }
 
   // 줄 묶음에서 곡을 뽑는다. 같은 곡은 한 번만 담는다.
-  function ytmSongs(node, anyType) {
+  // keepPos가 참이면 목록에서의 원래 자리를 순위로 적는다(재생할 수 없어 빠진 곡이 있어도 순위가 당겨지지 않는다).
+  function ytmSongs(node, anyType, keepPos) {
     var songs = [];
     var seen = {};
-    ytmRows(node).forEach(function (row) {
+    ytmRows(node).forEach(function (row, i) {
       var sng = ytmSong(row, anyType);
       if (sng && !seen[sng.vid]) {
         seen[sng.vid] = true;
+        if (keepPos) { sng.rank = i + 1; }
         songs.push(sng);
       }
     });
@@ -1073,6 +1076,26 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       if (r.why) { return r; }
       var songs = ytmSongs(r.data, false);
       return songs.length ? { songs: songs } : { why: '응답에서 노래를 찾지 못함' };
+    });
+  }
+
+  // 중계 서버에 노래와 영상을 함께 묻는다. { songs, videos } 또는 { why }를 돌려준다.
+  // 영상을 받지 못하면(예: 영상 검색을 모르는 옛 중계 서버) { why }를 돌려줘 공식 검색으로 넘어가게 한다.
+  function ytmAllSearch(relay, q) {
+    var enc = encodeURIComponent(q);
+    return Promise.all([
+      relayGet(relay, '/search?f=songs&q=' + enc),
+      relayGet(relay, '/search?f=videos&q=' + enc)
+    ]).then(function (rs) {
+      if (rs[1].why) { return { why: rs[1].why }; }
+      var songs = rs[0].why ? [] : ytmSongs(rs[0].data, false);
+      var seen = {};
+      songs.forEach(function (sng) { seen[sng.vid] = true; });
+      // 영상 검색 결과에서 노래 쪽에 이미 있는 것은 빼고, 영상으로 표시한다.
+      var videos = ytmSongs(rs[1].data, true).filter(function (v) { return !seen[v.vid]; });
+      videos.forEach(function (v) { v.song = false; });
+      if (!songs.length && !videos.length) { return { why: '응답에서 결과를 찾지 못함' }; }
+      return { songs: songs, videos: videos };
     });
   }
 
@@ -1102,6 +1125,21 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       });
       return list.length ? { list: list } : { why: '응답에서 가수를 찾지 못함' };
     });
+  }
+
+  // 중계 서버로 차트 재생목록을 읽는다. 여러 개를 주면 앞에서부터 읽히는 것을 쓴다.
+  // { songs, listId } 또는 { why }를 돌려준다.
+  function ytmChart(relay, listIds) {
+    function attempt(i, why) {
+      if (i >= listIds.length) { return Promise.resolve({ why: why || '차트에서 곡을 찾지 못함' }); }
+      return relayGet(relay, '/browse?id=' + encodeURIComponent('VL' + listIds[i])).then(function (r) {
+        if (r.why) { return attempt(i + 1, r.why); }
+        var songs = ytmSongs(ytmFind(r.data.contents, 'musicPlaylistShelfRenderer') || r.data.contents, true, true);
+        if (!songs.length) { return attempt(i + 1, '차트에서 곡을 찾지 못함'); }
+        return { songs: songs, listId: listIds[i] };
+      });
+    }
+    return attempt(0, '');
   }
 
   // 가수 화면에서 '노래' 묶음을 찾고, 그 묶음의 전체 목록(재생목록)을 읽는다.
@@ -1202,14 +1240,22 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     return '노래 ' + st.songs.length + '곡을 표시했습니다.';
   }
 
-  // 목록 아래의 영상 버튼들. 노래만 보는 동안에만 나온다.
-  function refreshVideoUi(st, emptySongs) {
-    var on = emptySongs || (st && st.mode === 'songs');
+  // 목록 아래의 영상 버튼들.
+  //  - 노래만 본 뒤에는 '영상까지 넣어 다시 찾기'가 나오고, 접어 둔 영상이 있으면 '함께 잡힌 영상 보기'도 나온다.
+  //  - 체크 상자와 검색 횟수 안내는 공식 검색으로 영상을 찾을 때만 뜻이 있다. 그래서 노래 검색 서버가
+  //    설정돼 있으면 감추고, 서버가 답을 못 줘 공식 검색으로 영상을 찾은 뒤(apiAll)에는 다시 보여 준다.
+  //  - 결과가 비었을 때는 empty를 참으로 준다.
+  function refreshVideoUi(st, empty, apiAll) {
+    var apiUsed = !!apiAll || !!(st && st.mode === 'all' && st.source === 'api');
+    var on = !!empty || !!(st && (st.mode === 'songs' || st.source === 'api'));
     videoWrap.hidden = !on;
     if (!on) { return; }
-    var n = st && !st.showVideos ? st.videos.length : 0;
+    var n = st && st.mode === 'songs' && !st.showVideos ? st.videos.length : 0;
     videoShow.hidden = !n;
     videoShow.textContent = '함께 잡힌 영상 ' + n + '개 보기';
+    var apiBits = apiUsed || !store.get(KEYS.ytm);
+    $('musicOnlyWrap').hidden = !apiBits;
+    $('videoNote').hidden = !apiBits;
   }
 
   function resetSearchUi() {
@@ -1221,11 +1267,11 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   }
 
   // 기본은 노래만 찾는다(mode 'songs'). mode가 'all'이면 영상까지 넣어 찾는다.
-  // 노래 검색 서버가 설정돼 있으면 먼저 거기에 묻고, 결과를 받지 못하면 공식 검색으로 넘어간다.
+  // 어느 쪽이든 노래 검색 서버가 설정돼 있으면 먼저 거기에 묻고, 결과를 받지 못하면 공식 검색으로 넘어간다.
   function search(q, mode) {
     mode = mode === 'all' ? 'all' : 'songs';
     var key = store.get(KEYS.apiKey).trim();
-    var relay = mode === 'songs' ? store.get(KEYS.ytm) : '';
+    var relay = store.get(KEYS.ytm);
     if (!key && !relay) {
       openSettings('API 키를 먼저 넣어 주세요.');
       return Promise.resolve();
@@ -1233,22 +1279,23 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     var my = ++searchSeq;
     lastQuery = q;
     resetSearchUi();
-    setMsg(mode === 'songs' ? '노래 찾는 중…' : '검색 중…');
+    setMsg(mode === 'songs' ? '노래 찾는 중…' : '노래와 영상 찾는 중…');
 
     if (!relay) { return apiSearch(q, mode, key, my, ''); }
-    return ytmSongSearch(relay, q).then(function (out) {
+    var job = mode === 'songs' ? ytmSongSearch(relay, q) : ytmAllSearch(relay, q);
+    return job.then(function (out) {
       if (my !== searchSeq) { return; }
       if (out.songs) {
         searchState = {
-          q: q, sendQ: q, musicOnly: false, token: '', seen: {}, songs: out.songs, videos: [],
-          mode: 'songs', showVideos: false, source: 'ytm'
+          q: q, sendQ: q, musicOnly: false, token: '', seen: {}, songs: out.songs, videos: out.videos || [],
+          mode: mode, showVideos: false, source: 'ytm'
         };
         renderSearch(searchState);
         refreshVideoUi(searchState);
-        setMsg('노래 ' + out.songs.length + '곡을 표시했습니다(YouTube Music 검색). 곡을 누르면 마샬에서 재생합니다.');
+        setMsg(searchSummary(searchState).replace(/\.$/, '') + '(YouTube Music 검색). 곡을 누르면 마샬에서 재생합니다.');
         return;
       }
-      var lead = '노래 검색 서버에서 결과를 받지 못해(' + out.why + ') ';
+      var lead = '노래 검색 서버에서 ' + (mode === 'songs' ? '결과를' : '영상을') + ' 받지 못해(' + out.why + ') ';
       if (!key) {
         refreshVideoUi(null, false);
         setMsg(lead + '검색하지 못했습니다. API 키를 넣으면 기존 검색으로 대신 찾습니다.', true);
@@ -1259,9 +1306,10 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   }
 
   // 공식 검색. 노래만 찾을 때는 검색어 뒤에 음원 설명의 첫 문구를 붙여, 음원으로 올라온 노래가 잡히게 한다.
+  // '영상은 음악으로 분류된 것만 찾기'는 영상까지 넣어 찾을 때만 적용한다. 음원은 모두 음악으로 분류돼 있어 가릴 것이 없다.
   function apiSearch(q, mode, key, my, lead) {
     var st = {
-      q: q, sendQ: mode === 'songs' ? q + SONG_HINT : q, musicOnly: musicOnly.checked,
+      q: q, sendQ: mode === 'songs' ? q + SONG_HINT : q, musicOnly: mode === 'songs' ? true : musicOnly.checked,
       token: '', seen: {}, songs: [], videos: [], mode: mode, showVideos: false, source: 'api'
     };
     return apiGet(buildSearchUrl(st.sendQ, key, st.musicOnly)).then(function (r) {
@@ -1273,7 +1321,8 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
           refreshVideoUi(null, true);
           setMsg(lead + '노래를 찾지 못했습니다. 검색어를 바꾸거나, 아래에서 영상까지 넣어 다시 찾아 보세요.');
         } else {
-          setMsg('결과가 없습니다. 검색어를 바꾸거나 "음악으로 분류된 영상만 찾기"를 꺼 보세요.');
+          refreshVideoUi(null, true, true);
+          setMsg(lead + '결과가 없습니다. 검색어를 바꾸거나, 아래의 "영상은 음악으로 분류된 것만 찾기"를 끄고 다시 찾아 보세요.');
         }
         return;
       }
@@ -1496,12 +1545,17 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     } else {
       head = n + '곡';
     }
+    // 노래 검색 서버에서 받은 차트는 그렇다고 적는다.
+    if (out.ytm) { head += '(YouTube Music)'; }
     return head + ' · ' + at + '. 곡을 누르면 마샬에서 재생합니다.';
   }
 
+  // 차트를 불러온다. 노래 검색 서버가 설정돼 있으면 YouTube Music에서 그 차트 재생목록을 받아 오고
+  // (곡 제목과 가수 이름이 YouTube Music에 나오는 그대로 온다), 받지 못하면 공식 방식으로 넘어간다.
   function loadChart(which, quiet) {
     var key = store.get(KEYS.apiKey).trim();
-    if (!key) {
+    var relay = store.get(KEYS.ytm);
+    if (!key && !relay) {
       openSettings('API 키를 먼저 넣어 주세요.');
       return Promise.resolve();
     }
@@ -1523,26 +1577,42 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       refreshQueueUi();
     }
 
-    var job = which === 'popular' ? fetchTrending(key) : fetchChartList(listId, key);
+    var lead = '';
+    var apiJob = function () { return which === 'popular' ? fetchTrending(key) : fetchChartList(listId, key); };
+    var job;
+    if (relay) {
+      job = ytmChart(relay, which === 'popular' ? TREND_LISTS : [listId]).then(function (y) {
+        if (y.songs) { return { songs: y.songs, listId: y.listId, ytm: true }; }
+        if (!key) { return { relayWhy: y.why }; }
+        lead = '노래 검색 서버에서 차트를 받지 못해(' + y.why + ') 기존 방식으로 불러왔습니다. ';
+        return apiJob();
+      });
+    } else {
+      job = apiJob();
+    }
 
     return job.then(function (out) {
       if (my !== chartSeq) { return; }
+      if (out.relayWhy) {
+        setChartMsg('노래 검색 서버에서 차트를 받지 못했습니다(' + out.relayWhy + '). API 키를 넣으면 기존 방식으로 대신 불러옵니다.', true);
+        return;
+      }
       if (out.fail) {
         var hint = '';
         if (out.fail.status === 403) { hint = ' 하루 사용 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
         if (out.fail.status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
         if (out.fail.status === 404 && which === 'kr100') { hint = ' 차트 재생목록의 주소가 바뀌었을 수 있습니다.'; }
         if (out.fail.status === 404 && (which === 'c1' || which === 'c2')) { hint = ' 설정에 넣은 재생목록 링크를 확인하세요.'; }
-        setChartMsg('차트를 불러오지 못했습니다: ' + apiReason(out.fail) + hint, true);
+        setChartMsg(lead + '차트를 불러오지 못했습니다: ' + apiReason(out.fail) + hint, true);
         return;
       }
       if (!out.songs.length) {
-        setChartMsg('이 차트에 곡이 없습니다.');
+        setChartMsg(lead + '이 차트에 곡이 없습니다.');
         return;
       }
       out.songs.forEach(function (s, i) { if (!s.rank) { s.rank = i + 1; } });
       chartLoadedAt = Date.now();
-      setChartMsg(chartSummary(which, out));
+      setChartMsg(lead + chartSummary(which, out));
       renderRows(chartResults, out.songs, true, out.listId);
       reapplySent(chartResults);
       // 재생목록으로 읽은 차트만 순서대로 이어서 재생할 수 있다.
@@ -1554,11 +1624,16 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     });
   }
 
+  // 목록을 받아 올 길(API 키나 노래 검색 서버)이 하나라도 있는지.
+  function canFetch() {
+    return !!(store.get(KEYS.apiKey).trim() || store.get(KEYS.ytm));
+  }
+
   // 차트를 다시 볼 때, 받아 온 지 30분이 넘었으면 새로 받는다.
   // 그래서 페이지를 며칠 열어 두어도 YouTube가 바꾼 순위를 따라간다.
   function refreshChartIfStale() {
     if (panelChart.hidden || !chartLoadedAt) { return; }
-    if (!store.get(KEYS.apiKey).trim()) { return; }
+    if (!canFetch()) { return; }
     if (Date.now() - chartLoadedAt < CHART_STALE_MS) { return; }
     loadChart(store.get(KEYS.chart) || 'kr100', true);
   }
@@ -1579,7 +1654,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     // 차트 탭을 처음 열 때 마지막으로 보던 차트를 불러온다(처음이면 한국 인기곡 Top 100).
     // 이미 불러온 뒤라면, 받아 온 지 오래된 경우에만 새로 받는다.
     if (name === 'chart') {
-      if (!chartLoaded && store.get(KEYS.apiKey).trim()) {
+      if (!chartLoaded && canFetch()) {
         loadChart(store.get(KEYS.chart) || 'kr100');
       } else {
         refreshChartIfStale();
@@ -2249,7 +2324,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     }
     setMsg('설정을 저장했습니다. 검색하면 노래만 찾아 보여 줍니다.');
     // 차트 탭을 보고 있었다면 바뀐 설정으로 다시 불러온다.
-    if (!panelChart.hidden && key) { loadChart(store.get(KEYS.chart) || 'kr100'); }
+    if (!panelChart.hidden && canFetch()) { loadChart(store.get(KEYS.chart) || 'kr100'); }
   });
 
   // 아래에 고정된 조작부의 실제 높이를 재서, 목록 끝이 가려지지 않도록 여백으로 쓴다.
