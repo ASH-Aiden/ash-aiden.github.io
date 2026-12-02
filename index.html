@@ -199,6 +199,51 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
 .field .help { margin: 6px 0 0; font-size: 0.8125rem; color: var(--ink-soft); overflow-wrap: anywhere; }
 .sheet .actions { display: flex; justify-content: flex-end; gap: 8px; }
 
+[hidden] { display: none !important; }
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.tabs button {
+  height: 44px;
+  background: transparent;
+  border: 0;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
+.tabs button:focus-visible { outline-offset: -3px; }
+
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; }
+.chip {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--plate-hi);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  white-space: nowrap;
+}
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+.row.has-rank { grid-template-columns: 26px 48px minmax(0, 1fr) auto; }
+.row-rank {
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
+.sheet h3 { margin: 4px 0 4px; font-size: 1rem; font-weight: 600; }
+.sheet .group-help { margin: 0 0 14px; font-size: 0.8125rem; color: var(--ink-soft); }
+
 @media (prefers-reduced-motion: reduce) {
   .keys button { transition: none; }
 }
@@ -217,13 +262,30 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
 </header>
 
 <main class="wrap">
-  <form id="searchForm" class="search" role="search">
-    <input id="q" type="search" placeholder="곡 제목이나 가수" autocomplete="off" enterkeyhint="search" aria-label="검색어">
-    <button type="submit" class="btn-primary">검색</button>
-  </form>
-  <label class="check"><input type="checkbox" id="musicOnly" checked> 음악으로 분류된 영상만 찾기</label>
-  <p id="msg" class="msg" role="status" aria-live="polite">검색한 뒤 곡을 누르면 마샬에서 재생합니다.</p>
-  <ul id="results" class="results"></ul>
+  <div class="tabs" role="tablist" aria-label="곡 찾는 방법">
+    <button type="button" role="tab" id="tabSearch" aria-selected="true" aria-controls="panelSearch">검색</button>
+    <button type="button" role="tab" id="tabChart" aria-selected="false" aria-controls="panelChart">차트</button>
+  </div>
+
+  <section id="panelSearch" role="tabpanel" aria-labelledby="tabSearch">
+    <form id="searchForm" class="search" role="search">
+      <input id="q" type="search" placeholder="곡 제목이나 가수" autocomplete="off" enterkeyhint="search" aria-label="검색어">
+      <button type="submit" class="btn-primary">검색</button>
+    </form>
+    <label class="check"><input type="checkbox" id="musicOnly" checked> 음악으로 분류된 영상만 찾기</label>
+    <p id="msg" class="msg" role="status" aria-live="polite">검색한 뒤 곡을 누르면 마샬에서 재생합니다.</p>
+    <ul id="results" class="results"></ul>
+  </section>
+
+  <section id="panelChart" role="tabpanel" aria-labelledby="tabChart" hidden>
+    <div class="chips" id="chips" role="group" aria-label="차트 선택">
+      <button type="button" class="chip" data-chart="popular" aria-pressed="false">인기 음악</button>
+      <button type="button" class="chip" data-chart="c1" aria-pressed="false" hidden>Top 100</button>
+      <button type="button" class="chip" data-chart="c2" aria-pressed="false" hidden>급상승 20</button>
+    </div>
+    <p id="chartMsg" class="msg" role="status" aria-live="polite">차트를 고르면 순위를 불러옵니다.</p>
+    <ul id="chartResults" class="results"></ul>
+  </section>
 </main>
 
 <footer class="deck">
@@ -246,7 +308,7 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
 <dialog id="settings" aria-labelledby="settingsTitle">
   <form id="settingsForm" class="sheet">
     <h2 id="settingsTitle">설정</h2>
-    <p id="settingsIntro" class="intro">두 값은 이 기기의 브라우저에만 저장됩니다.</p>
+    <p id="settingsIntro" class="intro">입력한 값은 이 기기의 브라우저에만 저장됩니다.</p>
     <div class="field">
       <label for="apiKey">YouTube Data API 키</label>
       <input id="apiKey" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -257,6 +319,26 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
       <input id="base" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://trigger.macrodroid.com/기기ID">
       <p class="help">MacroDroid 웹훅 주소에서 식별자 앞까지만 넣습니다. 이 뒤에 /yt?vid=곡ID 와 /ctl?cmd=명령 을 붙여 보냅니다.</p>
     </div>
+
+    <h3>차트 추가</h3>
+    <p class="group-help">YouTube Music에서 차트 재생목록을 열고 공유의 링크 복사로 얻은 주소를 붙여넣습니다. 비워 두면 그 차트는 보이지 않습니다.</p>
+    <div class="field">
+      <label for="c1Name">차트 1 이름</label>
+      <input id="c1Name" type="text" autocomplete="off" placeholder="Top 100">
+    </div>
+    <div class="field">
+      <label for="c1List">차트 1 재생목록 링크</label>
+      <input id="c1List" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://music.youtube.com/playlist?list=…">
+    </div>
+    <div class="field">
+      <label for="c2Name">차트 2 이름</label>
+      <input id="c2Name" type="text" autocomplete="off" placeholder="급상승 20">
+    </div>
+    <div class="field">
+      <label for="c2List">차트 2 재생목록 링크</label>
+      <input id="c2List" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://music.youtube.com/playlist?list=…">
+    </div>
+
     <div class="actions">
       <button type="button" id="closeSettings" class="btn-quiet">닫기</button>
       <button type="submit" class="btn-primary">저장</button>
@@ -268,7 +350,14 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
 (function () {
   'use strict';
 
-  var KEYS = { apiKey: 'flip4remote.apiKey', base: 'flip4remote.base', musicOnly: 'flip4remote.musicOnly' };
+  var KEYS = {
+    apiKey: 'flip4remote.apiKey', base: 'flip4remote.base', musicOnly: 'flip4remote.musicOnly',
+    tab: 'flip4remote.tab', chart: 'flip4remote.chart',
+    c1Name: 'flip4remote.c1Name', c1List: 'flip4remote.c1List',
+    c2Name: 'flip4remote.c2Name', c2List: 'flip4remote.c2List'
+  };
+  var CHART_DEFAULT_NAME = { c1: 'Top 100', c2: '급상승 20' };
+  var API = 'https://www.googleapis.com/youtube/v3/';
   var CMD_TEXT = {
     prev: '이전 곡 명령을 보냈습니다',
     pp: '재생·일시정지 명령을 보냈습니다',
@@ -304,11 +393,69 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
     p.set('q', q);
     p.set('key', key);
     if (musicOnly) { p.set('videoCategoryId', '10'); }
-    return 'https://www.googleapis.com/youtube/v3/search?' + p.toString();
+    return API + 'search?' + p.toString();
+  }
+
+  // 한국 지역, 음악 분류의 인기 영상 목록
+  function buildPopularUrl(key) {
+    var p = new URLSearchParams();
+    p.set('part', 'snippet');
+    p.set('chart', 'mostPopular');
+    p.set('regionCode', 'KR');
+    p.set('videoCategoryId', '10');
+    p.set('maxResults', '50');
+    p.set('key', key);
+    return API + 'videos?' + p.toString();
+  }
+
+  function buildPlaylistUrl(listId, key, pageToken) {
+    var p = new URLSearchParams();
+    p.set('part', 'snippet');
+    p.set('playlistId', listId);
+    p.set('maxResults', '50');
+    p.set('key', key);
+    if (pageToken) { p.set('pageToken', pageToken); }
+    return API + 'playlistItems?' + p.toString();
+  }
+
+  // 붙여넣은 재생목록 링크에서 ID만 꺼낸다. ID만 넣어도 받는다.
+  function parseListId(s) {
+    s = String(s || '').trim();
+    if (!s) { return ''; }
+    var m = s.match(/[?&]list=([A-Za-z0-9_-]+)/);
+    if (m) { return m[1]; }
+    m = s.match(/\/browse\/VL([A-Za-z0-9_-]+)/);
+    if (m) { return m[1]; }
+    if (/^[A-Za-z0-9_-]{10,}$/.test(s)) { return s; }
+    return '';
+  }
+
+  // API를 한 번 호출하고 성공 여부, 상태 코드, 본문을 함께 돌려준다.
+  function apiGet(url) {
+    var status = 0;
+    var ok = false;
+    return fetch(url).then(function (res) {
+      status = res.status;
+      ok = res.ok;
+      return res.json();
+    }).then(function (data) {
+      return { ok: ok, status: status, data: data || {} };
+    });
+  }
+
+  function apiReason(r) {
+    return r.data.error && r.data.error.message ? plainText(r.data.error.message) : 'HTTP ' + r.status;
   }
 
   var msg = $('msg');
   var results = $('results');
+  var chartMsg = $('chartMsg');
+  var chartResults = $('chartResults');
+  var chips = $('chips');
+  var tabSearch = $('tabSearch');
+  var tabChart = $('tabChart');
+  var panelSearch = $('panelSearch');
+  var panelChart = $('panelChart');
   var sent = $('sent');
   var sentText = $('sentText');
   var musicOnly = $('musicOnly');
@@ -321,6 +468,11 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
     msg.classList.toggle('is-error', !!isError);
   }
 
+  function setChartMsg(text, isError) {
+    chartMsg.textContent = text;
+    chartMsg.classList.toggle('is-error', !!isError);
+  }
+
   function setSent(text, ok) {
     sentText.textContent = text;
     sent.classList.toggle('is-on', !!ok);
@@ -330,6 +482,10 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
   function openSettings(reason) {
     $('apiKey').value = store.get(KEYS.apiKey);
     $('base').value = store.get(KEYS.base);
+    $('c1Name').value = store.get(KEYS.c1Name);
+    $('c1List').value = store.get(KEYS.c1List);
+    $('c2Name').value = store.get(KEYS.c2Name);
+    $('c2List').value = store.get(KEYS.c2List);
     settingsIntro.textContent = reason || INTRO_DEFAULT;
     settingsIntro.classList.toggle('is-error', !!reason);
     if (typeof dialog.showModal === 'function') {
@@ -360,23 +516,55 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
     });
   }
 
-  function renderResults(items) {
-    var frag = document.createDocumentFragment();
-    items.forEach(function (it) {
-      var sn = it.snippet || {};
-      var title = plainText(sn.title);
+  // API 종류마다 모양이 다른 응답을 { vid, title, channel, thumb, rank } 하나로 맞춘다.
+  function thumbOf(sn) {
+    var th = sn.thumbnails && (sn.thumbnails.default || sn.thumbnails.medium);
+    return th && th.url ? th.url : '';
+  }
 
+  function songFromSearch(it) {
+    if (!it || !it.id || !it.id.videoId) { return null; }
+    var sn = it.snippet || {};
+    return { vid: it.id.videoId, title: plainText(sn.title), channel: plainText(sn.channelTitle), thumb: thumbOf(sn), rank: 0 };
+  }
+
+  function songFromVideo(it, i) {
+    if (!it || typeof it.id !== 'string' || !it.id) { return null; }
+    var sn = it.snippet || {};
+    return { vid: it.id, title: plainText(sn.title), channel: plainText(sn.channelTitle), thumb: thumbOf(sn), rank: i + 1 };
+  }
+
+  function songFromPlaylistItem(it) {
+    var sn = (it && it.snippet) || {};
+    var vid = sn.resourceId && sn.resourceId.videoId;
+    if (!vid) { return null; }
+    var title = plainText(sn.title);
+    // 지워졌거나 비공개가 된 영상은 재생할 수 없으므로 뺀다.
+    if (title === 'Private video' || title === 'Deleted video') { return null; }
+    var channel = plainText(sn.videoOwnerChannelTitle).replace(/ - Topic$/, '');
+    return { vid: vid, title: title, channel: channel, thumb: thumbOf(sn), rank: typeof sn.position === 'number' ? sn.position + 1 : 0 };
+  }
+
+  function renderRows(listEl, songs, withRank) {
+    var frag = document.createDocumentFragment();
+    songs.forEach(function (s) {
       var li = document.createElement('li');
       var row = document.createElement('button');
       row.type = 'button';
-      row.className = 'row';
-      row.dataset.vid = it.id.videoId;
-      row.dataset.title = title;
+      row.className = withRank ? 'row has-rank' : 'row';
+      row.dataset.vid = s.vid;
+      row.dataset.title = s.title;
 
-      var th = sn.thumbnails && (sn.thumbnails.default || sn.thumbnails.medium);
-      if (th && th.url) {
+      if (withRank) {
+        var rk = document.createElement('span');
+        rk.className = 'row-rank';
+        rk.textContent = s.rank ? String(s.rank) : '';
+        row.appendChild(rk);
+      }
+
+      if (s.thumb) {
         var img = document.createElement('img');
-        img.src = th.url;
+        img.src = s.thumb;
         img.alt = '';
         img.loading = 'lazy';
         img.width = 48;
@@ -391,10 +579,10 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
       var text = document.createElement('span');
       var t = document.createElement('span');
       t.className = 'row-title';
-      t.textContent = title;
+      t.textContent = s.title;
       var c = document.createElement('span');
       c.className = 'row-channel';
-      c.textContent = plainText(sn.channelTitle);
+      c.textContent = s.channel;
       text.appendChild(t);
       text.appendChild(c);
       row.appendChild(text);
@@ -406,7 +594,7 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
       li.appendChild(row);
       frag.appendChild(li);
     });
-    results.replaceChildren(frag);
+    listEl.replaceChildren(frag);
   }
 
   function search(q) {
@@ -418,32 +606,137 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
     setMsg('검색 중…');
     results.replaceChildren();
 
-    var status = 0;
-    var ok = false;
-    return fetch(buildSearchUrl(q, key, musicOnly.checked)).then(function (res) {
-      status = res.status;
-      ok = res.ok;
-      return res.json();
-    }).then(function (data) {
-      if (!ok) {
-        var reason = data && data.error && data.error.message ? plainText(data.error.message) : 'HTTP ' + status;
+    return apiGet(buildSearchUrl(q, key, musicOnly.checked)).then(function (r) {
+      if (!r.ok) {
         var hint = '';
-        if (status === 403) { hint = ' 하루 검색 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
-        if (status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
-        setMsg('검색하지 못했습니다: ' + reason + hint, true);
+        if (r.status === 403) { hint = ' 하루 검색 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
+        if (r.status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
+        setMsg('검색하지 못했습니다: ' + apiReason(r) + hint, true);
         return;
       }
-      var items = (data.items || []).filter(function (it) { return it && it.id && it.id.videoId; });
-      if (!items.length) {
+      var songs = (r.data.items || []).map(songFromSearch).filter(Boolean);
+      if (!songs.length) {
         setMsg('결과가 없습니다. 검색어를 바꾸거나 "음악으로 분류된 영상만 찾기"를 꺼 보세요.');
         return;
       }
       setMsg('곡을 누르면 마샬에서 재생합니다.');
-      renderResults(items);
+      renderRows(results, songs, false);
     }).catch(function () {
       setMsg('검색 요청을 보내지 못했습니다. 인터넷 연결을 확인하세요.', true);
     });
   }
+
+  // ----- 차트 -----
+  var chartSeq = 0;       // 차트를 빠르게 바꿔 눌렀을 때 늦게 온 응답을 버리기 위한 번호
+  var chartLoaded = false;
+
+  function chartName(which) {
+    if (which === 'popular') { return '인기 음악'; }
+    return store.get(KEYS[which + 'Name']) || CHART_DEFAULT_NAME[which];
+  }
+
+  // 설정에 링크가 들어 있는 차트만 버튼으로 보여 준다.
+  function refreshChips() {
+    ['c1', 'c2'].forEach(function (w) {
+      var chip = chips.querySelector('[data-chart="' + w + '"]');
+      chip.textContent = chartName(w);
+      chip.hidden = !store.get(KEYS[w + 'List']);
+    });
+  }
+
+  function markChip(which) {
+    Array.prototype.forEach.call(chips.querySelectorAll('button[data-chart]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.chart === which));
+    });
+  }
+
+  // 재생목록은 한 번에 50곡까지만 오므로 다음 쪽이 있으면 이어서 받는다(최대 4쪽, 200곡).
+  function fetchPlaylist(listId, key) {
+    var songs = [];
+    function page(token, n) {
+      return apiGet(buildPlaylistUrl(listId, key, token)).then(function (r) {
+        if (!r.ok) { return { fail: r }; }
+        (r.data.items || []).forEach(function (it) {
+          var s = songFromPlaylistItem(it);
+          if (s) { songs.push(s); }
+        });
+        if (r.data.nextPageToken && n < 4) { return page(r.data.nextPageToken, n + 1); }
+        return { songs: songs };
+      });
+    }
+    return page('', 1);
+  }
+
+  function loadChart(which) {
+    var key = store.get(KEYS.apiKey).trim();
+    if (!key) {
+      openSettings('API 키를 먼저 넣어 주세요.');
+      return Promise.resolve();
+    }
+    var listId = '';
+    if (which !== 'popular') {
+      listId = store.get(KEYS[which + 'List']);
+      if (!listId) { which = 'popular'; }  // 링크가 지워진 차트는 인기 음악으로 대신한다
+    }
+    var isPlaylist = which !== 'popular';
+    var my = ++chartSeq;
+    chartLoaded = true;
+    markChip(which);
+    store.set(KEYS.chart, which);
+    setChartMsg(chartName(which) + ' 불러오는 중…');
+    chartResults.replaceChildren();
+
+    var job = isPlaylist
+      ? fetchPlaylist(listId, key)
+      : apiGet(buildPopularUrl(key)).then(function (r) {
+          if (!r.ok) { return { fail: r }; }
+          return { songs: (r.data.items || []).map(songFromVideo).filter(Boolean) };
+        });
+
+    return job.then(function (out) {
+      if (my !== chartSeq) { return; }
+      if (out.fail) {
+        var hint = '';
+        if (out.fail.status === 403) { hint = ' 하루 사용 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
+        if (out.fail.status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
+        if (out.fail.status === 404 && isPlaylist) { hint = ' 설정에 넣은 재생목록 링크를 확인하세요.'; }
+        setChartMsg('차트를 불러오지 못했습니다: ' + apiReason(out.fail) + hint, true);
+        return;
+      }
+      if (!out.songs.length) {
+        setChartMsg('이 차트에 곡이 없습니다.');
+        return;
+      }
+      out.songs.forEach(function (s, i) { if (!s.rank) { s.rank = i + 1; } });
+      setChartMsg(out.songs.length + '곡을 불러왔습니다. 곡을 누르면 마샬에서 재생합니다.');
+      renderRows(chartResults, out.songs, true);
+    }).catch(function () {
+      if (my !== chartSeq) { return; }
+      setChartMsg('차트 요청을 보내지 못했습니다. 인터넷 연결을 확인하세요.', true);
+    });
+  }
+
+  function showTab(name) {
+    var isChart = name === 'chart';
+    panelSearch.hidden = isChart;
+    panelChart.hidden = !isChart;
+    tabSearch.setAttribute('aria-selected', String(!isChart));
+    tabChart.setAttribute('aria-selected', String(isChart));
+    store.set(KEYS.tab, isChart ? 'chart' : 'search');
+    // 차트 탭을 처음 열 때 마지막으로 보던 차트를 불러온다.
+    if (isChart && !chartLoaded && store.get(KEYS.apiKey).trim()) {
+      loadChart(store.get(KEYS.chart) || 'popular');
+    }
+  }
+
+  tabSearch.addEventListener('click', function () { showTab('search'); });
+  tabChart.addEventListener('click', function () { showTab('chart'); });
+
+  chips.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-chart]') : null;
+    if (!b) { return; }
+    loadChart(b.dataset.chart);
+  });
 
   $('searchForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -452,19 +745,23 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
     search(q);
   });
 
-  results.addEventListener('click', function (e) {
+  // 검색 결과와 차트, 어느 목록에서 눌러도 같은 방식으로 보낸다.
+  function onRowClick(e) {
     var row = e.target.closest ? e.target.closest('button.row') : null;
     if (!row) { return; }
     sendToFlip('/yt?vid=' + encodeURIComponent(row.dataset.vid), '마샬로 보냈습니다: ' + row.dataset.title).then(function (ok) {
       if (!ok) { return; }
-      Array.prototype.forEach.call(results.querySelectorAll('.row.is-sent'), function (r) {
+      Array.prototype.forEach.call(document.querySelectorAll('.row.is-sent'), function (r) {
         r.classList.remove('is-sent');
         r.querySelector('.row-state').textContent = '';
       });
       row.classList.add('is-sent');
       row.querySelector('.row-state').textContent = '보냄';
     });
-  });
+  }
+
+  results.addEventListener('click', onRowClick);
+  chartResults.addEventListener('click', onRowClick);
 
   $('keys').addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('button[data-cmd]') : null;
@@ -493,18 +790,38 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
       settingsIntro.classList.add('is-error');
       return;
     }
+    // 차트 링크는 재생목록 ID로 바꿔 저장한다. 알아볼 수 없는 링크는 저장하지 않는다.
+    var charts = ['c1', 'c2'].map(function (w, i) {
+      var raw = $(w + 'List').value.trim();
+      var id = parseListId(raw);
+      return { w: w, n: i + 1, name: $(w + 'Name').value.trim(), id: id, bad: !!raw && !id };
+    });
+    var bad = charts.filter(function (c) { return c.bad; })[0];
+    if (bad) {
+      settingsIntro.textContent = '차트 ' + bad.n + ' 링크에서 재생목록을 찾지 못했습니다. 공유의 링크 복사로 얻은 주소를 넣어 주세요.';
+      settingsIntro.classList.add('is-error');
+      return;
+    }
     var saved = store.set(KEYS.apiKey, key) && store.set(KEYS.base, base);
+    charts.forEach(function (c) {
+      saved = saved && store.set(KEYS[c.w + 'Name'], c.name) && store.set(KEYS[c.w + 'List'], c.id);
+    });
     if (!saved) {
       settingsIntro.textContent = '저장하지 못했습니다. 사생활 보호 브라우징을 끄고 다시 시도하세요.';
       settingsIntro.classList.add('is-error');
       return;
     }
     closeSettings();
+    refreshChips();
     setMsg('설정을 저장했습니다. 검색한 뒤 곡을 누르면 마샬에서 재생합니다.');
+    // 차트 탭을 보고 있었다면 바뀐 설정으로 다시 불러온다.
+    if (!panelChart.hidden && key) { loadChart(store.get(KEYS.chart) || 'popular'); }
   });
 
   // 시작
   if (store.get(KEYS.musicOnly) === '0') { musicOnly.checked = false; }
+  refreshChips();
+  if (store.get(KEYS.tab) === 'chart') { showTab('chart'); }
   if (!store.get(KEYS.apiKey) || !store.get(KEYS.base)) {
     openSettings('');
   }
