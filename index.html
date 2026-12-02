@@ -101,6 +101,7 @@ main.wrap { padding-bottom: calc(var(--deck-h, 150px) + 24px + env(safe-area-ins
 
 .more { margin-top: 14px; }
 .more .btn-quiet { width: 100%; }
+.more .btn-quiet + .btn-quiet { margin-top: 8px; }
 .more p { margin: 8px 0 0; font-size: 0.8125rem; color: var(--ink-soft); text-align: center; }
 
 .results { list-style: none; margin: 8px -16px 0; padding: 0; border-top: 1px solid var(--line); }
@@ -362,12 +363,13 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       <button type="submit" class="btn-primary">검색</button>
     </form>
     <label class="check"><input type="checkbox" id="musicOnly" checked> 음악으로 분류된 영상만 찾기</label>
-    <p id="msg" class="msg" role="status" aria-live="polite">검색한 뒤 곡을 누르면 마샬에서 재생합니다.</p>
-    <div id="songHint" class="more" hidden>
-      <button type="button" id="songRetry" class="btn-quiet">공식 음원 위주로 다시 찾기</button>
-      <p>검색 횟수 1회를 더 씁니다.</p>
-    </div>
+    <p id="msg" class="msg" role="status" aria-live="polite">검색하면 노래만 찾아 보여 줍니다. 곡을 누르면 마샬에서 재생합니다.</p>
     <ul id="results" class="results"></ul>
+    <div id="videoWrap" class="more" hidden>
+      <button type="button" id="videoShow" class="btn-quiet" hidden>함께 잡힌 영상 보기</button>
+      <button type="button" id="videoSearch" class="btn-quiet">영상까지 넣어 다시 찾기</button>
+      <p>영상까지 넣어 다시 찾으면 하루 검색 횟수에서 1회를 더 씁니다.</p>
+    </div>
     <div id="moreWrap" class="more" hidden>
       <button type="button" id="more" class="btn-quiet">50곡 더 보기</button>
       <p>한 번 누를 때마다 하루 검색 횟수 100회에서 1회를 씁니다.</p>
@@ -393,7 +395,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       <input id="aq" type="search" placeholder="가수 이름" autocomplete="off" enterkeyhint="search" aria-label="가수 이름">
       <button type="submit" class="btn-primary">찾기</button>
     </form>
-    <p id="artistMsg" class="msg" role="status" aria-live="polite">가수 이름을 넣으면 공식 음원이 있는 가수만 추려, 인기곡을 순위대로 보여 줍니다.</p>
+    <p id="artistMsg" class="msg" role="status" aria-live="polite">가수 이름을 넣으면 음원이 등록된 가수만 추려, 그 가수의 노래를 인기순으로 보여 줍니다.</p>
     <ul id="artistChannels" class="results"></ul>
     <div id="artistHead" class="list-head" hidden>
       <button type="button" id="artistBack" class="btn-quiet">채널 다시 고르기</button>
@@ -458,6 +460,13 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     </div>
     <button type="button" id="npMake" class="btn-quiet field-btn">주소 만들기</button>
 
+    <h3>노래 검색 서버 (실험)</h3>
+    <p class="group-help">직접 만든 중계 서버의 주소를 넣으면, 검색 탭이 YouTube Music의 노래 검색 결과를 받아 옵니다. YouTube가 공식으로 지원하는 방식이 아니어서 언제든 멈출 수 있고, 멈추면 지금의 검색으로 자동으로 돌아갑니다. 비워 두면 쓰지 않습니다.</p>
+    <div class="field">
+      <label for="ytmUrl">노래 검색 서버 주소</label>
+      <input id="ytmUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://이름.계정.workers.dev">
+    </div>
+
     <h3>차트 추가</h3>
     <p class="group-help">YouTube Music에서 차트 재생목록을 열고 공유의 링크 복사로 얻은 주소를 붙여넣습니다. 비워 두면 그 차트는 보이지 않습니다.</p>
     <div class="field">
@@ -497,7 +506,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     tab: 'flip4remote.tab', chart: 'flip4remote.lastChart', queue: 'flip4remote.queue',
     c1Name: 'flip4remote.c1Name', c1List: 'flip4remote.c1List',
     c2Name: 'flip4remote.c2Name', c2List: 'flip4remote.c2List',
-    np: 'flip4remote.np'
+    np: 'flip4remote.np', ytm: 'flip4remote.ytm'
   };
   var CHART_DEFAULT_NAME = { c1: '추가 차트 1', c2: '추가 차트 2' };
   // YouTube Music이 운영하는 'Top 100 Songs South Korea' 차트 재생목록.
@@ -751,6 +760,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     $('apiKey').value = store.get(KEYS.apiKey);
     $('base').value = store.get(KEYS.base);
     $('npUrl').value = store.get(KEYS.np);
+    $('ytmUrl').value = store.get(KEYS.ytm);
     $('c1Name').value = store.get(KEYS.c1Name);
     $('c1List').value = store.get(KEYS.c1List);
     $('c2Name').value = store.get(KEYS.c2Name);
@@ -847,8 +857,15 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     var title = plainText(sn.title);
     // 지워졌거나 비공개가 된 영상은 재생할 수 없으므로 뺀다.
     if (title === 'Private video' || title === 'Deleted video') { return null; }
-    var channel = plainText(sn.videoOwnerChannelTitle).replace(/ - Topic$/, '');
-    return { vid: vid, title: title, channel: channel, thumb: thumbOf(sn), rank: typeof sn.position === 'number' ? sn.position + 1 : 0 };
+    var owner = plainText(sn.videoOwnerChannelTitle);
+    return {
+      vid: vid,
+      title: title,
+      channel: owner.replace(/ - Topic$/, ''),
+      thumb: thumbOf(sn),
+      rank: typeof sn.position === 'number' ? sn.position + 1 : 0,
+      song: isOfficialAudio({ description: sn.description, channelTitle: owner })
+    };
   }
 
   // listId를 주면 각 줄에 그 재생목록을 적어 둔다. '이어서 재생'이 켜져 있을 때 그 목록째로 보낸다.
@@ -909,19 +926,143 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     listEl.replaceChildren(rowsFragment(songs, withRank, listId));
   }
 
+  // ----- YouTube Music 노래 검색(실험) -----
+  // 설정에 '노래 검색 서버 주소'가 있으면, 그 중계 서버를 거쳐 YouTube Music의 노래 검색 결과를 받는다.
+  // 이 응답의 구조는 공개된 문서가 없어, 비공식 라이브러리 ytmusicapi(1.12.4)가 읽는 경로를 그대로 따랐다.
+  var YTM_SONG_TYPE = 'MUSIC_VIDEO_TYPE_ATV';   // YouTube Music이 '노래'에 붙이는 종류 표시
+
+  // 'https://서버' 꼴만 받아들이고 뒤의 경로는 버린다. 알아볼 수 없으면 빈 값.
+  function parseRelayUrl(raw) {
+    try {
+      var u = new URL(String(raw || '').trim());
+      return u.protocol === 'https:' ? u.origin : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function dig(o, path) {
+    for (var i = 0; i < path.length; i += 1) {
+      if (o === null || o === undefined) { return undefined; }
+      o = o[path[i]];
+    }
+    return o;
+  }
+
+  // 응답의 어느 깊이에 있든 목록의 한 줄(musicResponsiveListItemRenderer)을 모두 모은다.
+  // 줄을 감싼 바깥 구조가 바뀌어도 줄 자체만 그대로면 읽을 수 있다.
+  function ytmRows(node, out, depth) {
+    out = out || [];
+    depth = depth || 0;
+    if (!node || typeof node !== 'object' || depth > 40) { return out; }
+    if (Array.isArray(node)) {
+      node.forEach(function (x) { ytmRows(x, out, depth + 1); });
+      return out;
+    }
+    if (node.musicResponsiveListItemRenderer) {
+      out.push(node.musicResponsiveListItemRenderer);
+      return out;
+    }
+    Object.keys(node).forEach(function (k) { ytmRows(node[k], out, depth + 1); });
+    return out;
+  }
+
+  // 줄의 i번째 칸에 든 글 조각들.
+  function ytmRuns(row, i) {
+    var col = row.flexColumns && row.flexColumns[i] && row.flexColumns[i].musicResponsiveListItemFlexColumnRenderer;
+    var runs = col && col.text && col.text.runs;
+    return Array.isArray(runs) ? runs : [];
+  }
+
+  // 둘째 칸의 조각 하나가 가수인지, 앨범·길이·연도·조회수인지 가린다.
+  function ytmRunKind(run) {
+    var text = String((run && run.text) || '');
+    if (run && run.navigationEndpoint) {
+      var id = String(dig(run, ['navigationEndpoint', 'browseEndpoint', 'browseId']) || '');
+      return (/^MPRE/.test(id) || id.indexOf('release_detail') > -1) ? 'album' : 'artist';
+    }
+    if (/^(\d+:)*\d+:\d+$/.test(text)) { return 'duration'; }
+    if (/^\d{4}$/.test(text)) { return 'year'; }
+    if (/\d/.test(text) && /(회|views|plays)\s*$/i.test(text)) { return 'views'; }
+    return 'artist';
+  }
+
+  // 둘째 칸은 "가수 • 앨범 • 길이" 꼴이고, 조각 사이사이에 구분점(" • ")이 끼어 있다.
+  // 맨 앞에 "노래" 같은 종류 표시가 붙어 오면 그것은 가수가 아니므로 건너뛴다.
+  function ytmArtists(runs) {
+    if (runs.length > 2 && !runs[0].navigationEndpoint && ytmRunKind(runs[0]) === 'artist' &&
+        runs[1].text === ' • ' && ytmRunKind(runs[2]) !== 'album') {
+      runs = runs.slice(2);
+    }
+    var names = [];
+    runs.forEach(function (run, i) {
+      if (i % 2 === 0 && ytmRunKind(run) === 'artist' && String(run.text || '').trim()) { names.push(String(run.text).trim()); }
+    });
+    return names.join(', ');
+  }
+
+  // 줄 하나를 { vid, title, channel, thumb, rank, song }으로 바꾼다. 노래가 아니거나 읽을 수 없으면 null.
+  function ytmSong(row) {
+    var play = dig(row, ['overlay', 'musicItemThumbnailOverlayRenderer', 'content', 'musicPlayButtonRenderer',
+      'playNavigationEndpoint', 'watchEndpoint']) || {};
+    var vid = play.videoId || dig(row, ['playlistItemData', 'videoId']) ||
+      dig(ytmRuns(row, 0)[0], ['navigationEndpoint', 'watchEndpoint', 'videoId']);
+    var type = dig(play, ['watchEndpointMusicSupportedConfigs', 'watchEndpointMusicConfig', 'musicVideoType']);
+    var title = ytmRuns(row, 0).map(function (r) { return String((r && r.text) || ''); }).join('').trim();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(String(vid || '')) || !title) { return null; }
+    if (type && type !== YTM_SONG_TYPE) { return null; }   // 뮤직비디오 같은, 노래가 아닌 줄은 뺀다
+    var thumbs = dig(row, ['thumbnail', 'musicThumbnailRenderer', 'thumbnail', 'thumbnails']);
+    var thumb = Array.isArray(thumbs) && thumbs.length ? String(thumbs[thumbs.length - 1].url || '') : '';
+    return {
+      vid: vid,
+      title: title,
+      channel: ytmArtists(ytmRuns(row, 1)),
+      thumb: /^https:\/\//.test(thumb) ? thumb : '',
+      rank: 0,
+      song: true
+    };
+  }
+
+  // 중계 서버에 노래 검색을 맡긴다. { songs } 또는 { why: 받지 못한 까닭 }을 돌려준다.
+  function ytmSongSearch(relay, q) {
+    return fetch(relay + '/search?f=songs&q=' + encodeURIComponent(q), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) { return { why: '서버 응답 ' + r.status }; }
+      return r.json().then(function (data) {
+        var songs = [];
+        var seen = {};
+        ytmRows(data).forEach(function (row) {
+          var sng = ytmSong(row);
+          if (sng && !seen[sng.vid]) {
+            seen[sng.vid] = true;
+            songs.push(sng);
+          }
+        });
+        return songs.length ? { songs: songs } : { why: '응답에서 노래를 찾지 못함' };
+      }, function () {
+        return { why: '응답을 읽지 못함' };
+      });
+    }).catch(function () {
+      return { why: '연결 실패' };
+    });
+  }
+
   // ----- 검색 -----
   var searchSeq = 0;        // 늦게 온 응답을 버리기 위한 번호
-  // 지금 보이는 검색: { q, sendQ, musicOnly, token, seen, songs, videos, biased }
+  // 지금 보이는 검색: { q, sendQ, musicOnly, token, seen, songs, videos, mode, showVideos, source }
+  //  mode 'songs': 노래(공식 음원)만 보여 준다. 'all': 영상까지 넣어 찾는다.
+  //  source 'ytm': 노래 검색 서버에서 받은 결과(다음 쪽이 없다). 'api': 공식 검색.
   var searchState = null;
+  var lastQuery = '';       // 결과가 없을 때도 '영상까지 넣어 다시 찾기'를 쓸 수 있게 기억해 둔다
   var moreWrap = $('moreWrap');
   var moreBtn = $('more');
-  var songHint = $('songHint');
+  var videoWrap = $('videoWrap');
+  var videoShow = $('videoShow');
 
-  function searchFail(r) {
+  function searchFail(r, lead) {
     var hint = '';
     if (r.status === 403) { hint = ' 하루 검색 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
     if (r.status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
-    setMsg('검색하지 못했습니다: ' + apiReason(r) + hint, true);
+    setMsg((lead || '') + '검색하지 못했습니다: ' + apiReason(r) + hint, true);
   }
 
   // 받은 결과를 노래(공식 음원)와 그 밖의 영상으로 나눠 담는다.
@@ -945,52 +1086,106 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     return li;
   }
 
-  // 노래를 위에, 영상을 아래에 그린다. 노래가 하나도 없으면 구역 제목 없이 영상만 그린다.
+  function videosShown(st) {
+    return st.mode === 'all' || st.showVideos;
+  }
+
+  // 노래만 그리는 것이 기본이다. 영상을 함께 보일 때는 노래를 위에, 영상을 아래에 그린다.
   function renderSearch(st) {
     var frag = document.createDocumentFragment();
-    if (st.songs.length) {
-      frag.appendChild(groupHead('노래 ' + st.songs.length + '곡'));
-      frag.appendChild(rowsFragment(st.songs, false));
-      if (st.videos.length) { frag.appendChild(groupHead('영상 ' + st.videos.length + '개')); }
+    var both = videosShown(st) && st.songs.length && st.videos.length;
+    if (both) { frag.appendChild(groupHead('노래 ' + st.songs.length + '곡')); }
+    frag.appendChild(rowsFragment(st.songs, false));
+    if (videosShown(st)) {
+      if (both) { frag.appendChild(groupHead('영상 ' + st.videos.length + '개')); }
+      frag.appendChild(rowsFragment(st.videos, false));
     }
-    frag.appendChild(rowsFragment(st.videos, false));
     results.replaceChildren(frag);
     reapplySent(results);
   }
 
   function searchSummary(st) {
-    return st.songs.length
-      ? '노래 ' + st.songs.length + '곡, 영상 ' + st.videos.length + '개를 표시했습니다.'
-      : st.videos.length + '곡을 표시했습니다.';
+    if (videosShown(st)) {
+      if (st.songs.length && st.videos.length) { return '노래 ' + st.songs.length + '곡, 영상 ' + st.videos.length + '개를 표시했습니다.'; }
+      return st.songs.length ? '노래 ' + st.songs.length + '곡을 표시했습니다.' : '영상 ' + st.videos.length + '개를 표시했습니다.';
+    }
+    if (!st.songs.length) { return '노래를 찾지 못했습니다. 함께 잡힌 영상 ' + st.videos.length + '개는 아래 버튼으로 볼 수 있습니다.'; }
+    return '노래 ' + st.songs.length + '곡을 표시했습니다.';
   }
 
-  // biased가 참이면 검색어 뒤에 음원 설명의 첫 문구를 붙여, 음원으로 올라온 노래가 더 잡히게 한다.
-  function search(q, biased) {
+  // 목록 아래의 영상 버튼들. 노래만 보는 동안에만 나온다.
+  function refreshVideoUi(st, emptySongs) {
+    var on = emptySongs || (st && st.mode === 'songs');
+    videoWrap.hidden = !on;
+    if (!on) { return; }
+    var n = st && !st.showVideos ? st.videos.length : 0;
+    videoShow.hidden = !n;
+    videoShow.textContent = '함께 잡힌 영상 ' + n + '개 보기';
+  }
+
+  function resetSearchUi() {
+    searchState = null;
+    moreBtn.disabled = false;
+    moreWrap.hidden = true;
+    videoWrap.hidden = true;
+    results.replaceChildren();
+  }
+
+  // 기본은 노래만 찾는다(mode 'songs'). mode가 'all'이면 영상까지 넣어 찾는다.
+  // 노래 검색 서버가 설정돼 있으면 먼저 거기에 묻고, 결과를 받지 못하면 공식 검색으로 넘어간다.
+  function search(q, mode) {
+    mode = mode === 'all' ? 'all' : 'songs';
     var key = store.get(KEYS.apiKey).trim();
-    if (!key) {
+    var relay = mode === 'songs' ? store.get(KEYS.ytm) : '';
+    if (!key && !relay) {
       openSettings('API 키를 먼저 넣어 주세요.');
       return Promise.resolve();
     }
     var my = ++searchSeq;
-    var st = {
-      q: q, sendQ: biased ? q + SONG_HINT : q, musicOnly: musicOnly.checked,
-      token: '', seen: {}, songs: [], videos: [], biased: !!biased
-    };
-    searchState = null;
-    moreBtn.disabled = false;
-    moreWrap.hidden = true;
-    songHint.hidden = true;
-    setMsg(biased ? '공식 음원 찾는 중…' : '검색 중…');
-    results.replaceChildren();
+    lastQuery = q;
+    resetSearchUi();
+    setMsg(mode === 'songs' ? '노래 찾는 중…' : '검색 중…');
 
+    if (!relay) { return apiSearch(q, mode, key, my, ''); }
+    return ytmSongSearch(relay, q).then(function (out) {
+      if (my !== searchSeq) { return; }
+      if (out.songs) {
+        searchState = {
+          q: q, sendQ: q, musicOnly: false, token: '', seen: {}, songs: out.songs, videos: [],
+          mode: 'songs', showVideos: false, source: 'ytm'
+        };
+        renderSearch(searchState);
+        refreshVideoUi(searchState);
+        setMsg('노래 ' + out.songs.length + '곡을 표시했습니다(YouTube Music 검색). 곡을 누르면 마샬에서 재생합니다.');
+        return;
+      }
+      var lead = '노래 검색 서버에서 결과를 받지 못해(' + out.why + ') ';
+      if (!key) {
+        refreshVideoUi(null, false);
+        setMsg(lead + '검색하지 못했습니다. API 키를 넣으면 기존 검색으로 대신 찾습니다.', true);
+        return;
+      }
+      return apiSearch(q, mode, key, my, lead + '기존 검색으로 찾았습니다. ');
+    });
+  }
+
+  // 공식 검색. 노래만 찾을 때는 검색어 뒤에 음원 설명의 첫 문구를 붙여, 음원으로 올라온 노래가 잡히게 한다.
+  function apiSearch(q, mode, key, my, lead) {
+    var st = {
+      q: q, sendQ: mode === 'songs' ? q + SONG_HINT : q, musicOnly: musicOnly.checked,
+      token: '', seen: {}, songs: [], videos: [], mode: mode, showVideos: false, source: 'api'
+    };
     return apiGet(buildSearchUrl(st.sendQ, key, st.musicOnly)).then(function (r) {
       if (my !== searchSeq) { return; }
-      if (!r.ok) { searchFail(r); return; }
+      if (!r.ok) { searchFail(r, lead); return; }
       var added = addResults(st, r.data.items);
       if (!added.length) {
-        setMsg(biased
-          ? '공식 음원을 찾지 못했습니다. 검색어를 바꿔 다시 검색해 보세요.'
-          : '결과가 없습니다. 검색어를 바꾸거나 "음악으로 분류된 영상만 찾기"를 꺼 보세요.');
+        if (mode === 'songs') {
+          refreshVideoUi(null, true);
+          setMsg(lead + '노래를 찾지 못했습니다. 검색어를 바꾸거나, 아래에서 영상까지 넣어 다시 찾아 보세요.');
+        } else {
+          setMsg('결과가 없습니다. 검색어를 바꾸거나 "음악으로 분류된 영상만 찾기"를 꺼 보세요.');
+        }
         return;
       }
       st.token = r.data.nextPageToken || '';
@@ -998,9 +1193,9 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
         if (my !== searchSeq) { return; }
         searchState = st;
         renderSearch(st);
-        setMsg(searchSummary(st) + ' 곡을 누르면 마샬에서 재생합니다.');
+        refreshVideoUi(st);
         moreWrap.hidden = !st.token;
-        songHint.hidden = st.biased;
+        setMsg(lead + searchSummary(st) + (st.songs.length || videosShown(st) ? ' 곡을 누르면 마샬에서 재생합니다.' : ''));
       });
     }).catch(function () {
       if (my !== searchSeq) { return; }
@@ -1026,6 +1221,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       return localizeSongs(added, key).then(function () {
         if (my !== searchSeq) { return; }
         renderSearch(st);
+        refreshVideoUi(st);
         moreWrap.hidden = !st.token;
         setMsg(searchSummary(st) + (st.token ? ' 곡을 누르면 마샬에서 재생합니다.' : ' 더 불러올 결과가 없습니다.'));
       });
@@ -1038,9 +1234,19 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
 
   moreBtn.addEventListener('click', searchMore);
 
-  // 같은 검색어로, 음원으로 올라온 노래 위주로 다시 찾는다.
-  $('songRetry').addEventListener('click', function () {
-    if (searchState) { search(searchState.q, true); }
+  // 같은 응답에 섞여 온 영상을 노래 아래에 펼친다(요청을 새로 보내지 않는다).
+  videoShow.addEventListener('click', function () {
+    var st = searchState;
+    if (!st) { return; }
+    st.showVideos = true;
+    renderSearch(st);
+    refreshVideoUi(st);
+    setMsg(searchSummary(st) + ' 곡을 누르면 마샬에서 재생합니다.');
+  });
+
+  // 같은 검색어로, 영상까지 넣어 다시 찾는다(검색 1회를 더 쓴다).
+  $('videoSearch').addEventListener('click', function () {
+    if (lastQuery) { search(lastQuery, 'all'); }
   });
 
   // ----- 이어서 재생 -----
@@ -1332,6 +1538,8 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
 
   // 검색 결과 가운데 공식 음원만 골라, 그 음원이 올라와 있는 채널별로 묶는다.
   // 이런 채널은 음반사나 유통사가 음원을 넘긴 가수에게만 생기므로, 이름만 비슷한 채널이 걸러진다.
+  // 그 가운데 YouTube가 가수마다 자동으로 만든 음원 전용 채널(이름이 "- Topic"으로 끝남)이 하나라도 있으면
+  // 그런 채널만 후보로 남긴다. 음원 전용 채널에는 노래만 올라와 있기 때문이다.
   function officialChannels(items) {
     var byId = {};
     var list = [];
@@ -1342,12 +1550,16 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       if (!/^UC[A-Za-z0-9_-]{22}$/.test(id)) { return; }
       if (!byId[id]) {
         var name = plainText(sn.channelTitle);
-        byId[id] = { id: id, title: artistName(name), names: [name], thumb: thumbOf(sn), count: 0 };
+        byId[id] = {
+          id: id, title: artistName(name), names: [name], thumb: thumbOf(sn), count: 0,
+          topic: /\s-\s(Topic|주제)$/.test(name)
+        };
         list.push(byId[id]);
       }
       byId[id].count += 1;
     });
-    return list;
+    var topics = list.filter(function (c) { return c.topic; });
+    return topics.length ? topics : list;
   }
 
   // 채널의 한국어 표기 이름과 채널 사진을 받아 채운다. 실패하면 검색에서 얻은 이름을 그대로 쓴다.
@@ -1522,6 +1734,14 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
 
     return fetchArtistSongs(ch, key).then(function (out) {
       if (out.fail || !out.songs.length) { return out; }
+      // 노래(공식 음원)만 남긴다. 하나도 가려내지 못한 채널은 받은 그대로 보여 주고 그렇다고 알린다.
+      var only = out.songs.filter(function (sng) { return sng.song; });
+      out.dropped = only.length ? out.songs.length - only.length : 0;
+      out.unsorted = !only.length;
+      if (only.length) {
+        out.songs = only;
+        out.songs.forEach(function (sng, i) { sng.rank = i + 1; });
+      }
       return localizeSongs(out.songs, key).then(function () { return out; });
     }).then(function (out) {
       if (my !== artistSeq) { return; }
@@ -1542,13 +1762,21 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       showArtistSongs(true);
       refreshQueueUi();
       var n = out.songs.length;
+      var text;
       if (out.order === 'popular') {
-        setArtistMsg(n + '곡을 인기순으로 불러왔습니다. 곡을 누르면 마샬에서 재생합니다.');
+        text = '노래 ' + n + '곡을 인기순으로 불러왔습니다.';
       } else if (out.order === 'recent') {
-        setArtistMsg('인기순 목록을 읽지 못해, 최신순으로 ' + n + '곡을 불러왔습니다. 곡을 누르면 마샬에서 재생합니다.');
+        text = '인기순 목록을 읽지 못해, 최신순으로 노래 ' + n + '곡을 불러왔습니다.';
       } else {
-        setArtistMsg(n + '곡을 조회수 순으로 불러왔습니다. 이 채널은 이어서 재생할 목록을 받지 못해 한 곡씩만 재생합니다.');
+        text = '노래 ' + n + '곡을 조회수 순으로 불러왔습니다. 이 채널은 이어서 재생할 목록을 받지 못해 한 곡씩만 재생합니다.';
       }
+      if (out.unsorted) {
+        text += ' 이 채널에서는 노래를 가려내지 못해 영상이 섞여 있을 수 있습니다.';
+      } else if (out.dropped) {
+        text += ' 노래가 아닌 영상 ' + out.dropped + '개는 뺐습니다.';
+        if (out.listId) { text += ' 모두 재생은 채널의 목록을 통째로 틀기 때문에 그 영상도 함께 나옵니다.'; }
+      }
+      setArtistMsg(text);
     }).catch(function () {
       if (my !== artistSeq) { return; }
       setArtistMsg('요청을 보내지 못했습니다. 인터넷 연결을 확인하세요.', true);
@@ -1586,11 +1814,8 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     showTab('search');
     $('q').value = '';
     searchSeq += 1;          // 받는 중이던 검색 응답은 버린다
-    searchState = null;
-    moreBtn.disabled = false;
-    moreWrap.hidden = true;
-    songHint.hidden = true;
-    results.replaceChildren();
+    lastQuery = '';
+    resetSearchUi();
     setMsg(MSG_DEFAULT);
     try { window.scrollTo(0, 0); } catch (e) { /* 스크롤을 지원하지 않는 환경 */ }
   }
@@ -1832,6 +2057,13 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       settingsIntro.classList.add('is-error');
       return;
     }
+    var ytmRaw = $('ytmUrl').value.trim();
+    var ytm = parseRelayUrl(ytmRaw);
+    if (ytmRaw && !ytm) {
+      settingsIntro.textContent = '노래 검색 서버 주소는 https:// 로 시작해야 합니다.';
+      settingsIntro.classList.add('is-error');
+      return;
+    }
     // 차트 링크는 재생목록 ID로 바꿔 저장한다. 알아볼 수 없는 링크는 저장하지 않는다.
     var charts = ['c1', 'c2'].map(function (w, i) {
       var raw = $(w + 'List').value.trim();
@@ -1846,7 +2078,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     }
     var npChanged = np !== store.get(KEYS.np);
     var saved = store.set(KEYS.apiKey, key) && store.set(KEYS.base, base) &&
-      store.set(KEYS.queue, $('queueOn').checked ? '1' : '0') && store.set(KEYS.np, np);
+      store.set(KEYS.queue, $('queueOn').checked ? '1' : '0') && store.set(KEYS.np, np) && store.set(KEYS.ytm, ytm);
     charts.forEach(function (c) {
       saved = saved && store.set(KEYS[c.w + 'Name'], c.name) && store.set(KEYS[c.w + 'List'], c.id);
     });
@@ -1864,7 +2096,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       nowStatus = 'wait';
       nowStart();
     }
-    setMsg('설정을 저장했습니다. 검색한 뒤 곡을 누르면 마샬에서 재생합니다.');
+    setMsg('설정을 저장했습니다. 검색하면 노래만 찾아 보여 줍니다.');
     // 차트 탭을 보고 있었다면 바뀐 설정으로 다시 불러온다.
     if (!panelChart.hidden && key) { loadChart(store.get(KEYS.chart) || 'kr100'); }
   });
