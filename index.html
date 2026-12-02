@@ -1002,7 +1002,8 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   }
 
   // 줄 하나를 { vid, title, channel, thumb, rank, song }으로 바꾼다. 노래가 아니거나 읽을 수 없으면 null.
-  function ytmSong(row) {
+  // anyType이 참이면 종류를 가리지 않는다(가수의 노래 목록처럼 YouTube Music이 이미 노래로 묶어 둔 목록에 쓴다).
+  function ytmSong(row, anyType) {
     var play = dig(row, ['overlay', 'musicItemThumbnailOverlayRenderer', 'content', 'musicPlayButtonRenderer',
       'playNavigationEndpoint', 'watchEndpoint']) || {};
     var vid = play.videoId || dig(row, ['playlistItemData', 'videoId']) ||
@@ -1010,7 +1011,9 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     var type = dig(play, ['watchEndpointMusicSupportedConfigs', 'watchEndpointMusicConfig', 'musicVideoType']);
     var title = ytmRuns(row, 0).map(function (r) { return String((r && r.text) || ''); }).join('').trim();
     if (!/^[A-Za-z0-9_-]{11}$/.test(String(vid || '')) || !title) { return null; }
-    if (type && type !== YTM_SONG_TYPE) { return null; }   // 뮤직비디오 같은, 노래가 아닌 줄은 뺀다
+    if (!anyType && type && type !== YTM_SONG_TYPE) { return null; }   // 뮤직비디오 같은, 노래가 아닌 줄은 뺀다
+    // 흐리게 표시되는 줄은 지금 재생할 수 없는 곡이다.
+    if (row.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT') { return null; }
     var thumbs = dig(row, ['thumbnail', 'musicThumbnailRenderer', 'thumbnail', 'thumbnails']);
     var thumb = Array.isArray(thumbs) && thumbs.length ? String(thumbs[thumbs.length - 1].url || '') : '';
     return {
@@ -1023,26 +1026,112 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     };
   }
 
-  // 중계 서버에 노래 검색을 맡긴다. { songs } 또는 { why: 받지 못한 까닭 }을 돌려준다.
-  function ytmSongSearch(relay, q) {
-    return fetch(relay + '/search?f=songs&q=' + encodeURIComponent(q), { cache: 'no-store' }).then(function (r) {
+  // 중계 서버에 묻는다. { data } 또는 { why: 받지 못한 까닭 }을 돌려준다.
+  function relayGet(relay, path) {
+    return fetch(relay + path, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) { return { why: '서버 응답 ' + r.status }; }
       return r.json().then(function (data) {
-        var songs = [];
-        var seen = {};
-        ytmRows(data).forEach(function (row) {
-          var sng = ytmSong(row);
-          if (sng && !seen[sng.vid]) {
-            seen[sng.vid] = true;
-            songs.push(sng);
-          }
-        });
-        return songs.length ? { songs: songs } : { why: '응답에서 노래를 찾지 못함' };
+        return { data: data };
       }, function () {
         return { why: '응답을 읽지 못함' };
       });
     }).catch(function () {
       return { why: '연결 실패' };
+    });
+  }
+
+  // 줄 묶음에서 곡을 뽑는다. 같은 곡은 한 번만 담는다.
+  function ytmSongs(node, anyType) {
+    var songs = [];
+    var seen = {};
+    ytmRows(node).forEach(function (row) {
+      var sng = ytmSong(row, anyType);
+      if (sng && !seen[sng.vid]) {
+        seen[sng.vid] = true;
+        songs.push(sng);
+      }
+    });
+    return songs;
+  }
+
+  // 응답 안에서 이름이 key인 첫 묶음을 찾는다(화면에 나오는 순서대로 훑는다).
+  function ytmFind(node, key, depth) {
+    depth = depth || 0;
+    if (!node || typeof node !== 'object' || depth > 40) { return null; }
+    if (!Array.isArray(node) && node[key]) { return node[key]; }
+    var keys = Array.isArray(node) ? node : Object.keys(node).map(function (k) { return node[k]; });
+    for (var i = 0; i < keys.length; i += 1) {
+      var found = ytmFind(keys[i], key, depth + 1);
+      if (found) { return found; }
+    }
+    return null;
+  }
+
+  // 중계 서버에 노래 검색을 맡긴다. { songs } 또는 { why }를 돌려준다.
+  function ytmSongSearch(relay, q) {
+    return relayGet(relay, '/search?f=songs&q=' + encodeURIComponent(q)).then(function (r) {
+      if (r.why) { return r; }
+      var songs = ytmSongs(r.data, false);
+      return songs.length ? { songs: songs } : { why: '응답에서 노래를 찾지 못함' };
+    });
+  }
+
+  // 중계 서버에 가수 검색을 맡긴다. YouTube Music에 가수로 등록된 것만 온다.
+  // { list: [{ id, title, names, thumb, note }] } 또는 { why }를 돌려준다.
+  function ytmArtistSearch(relay, q) {
+    return relayGet(relay, '/search?f=artists&q=' + encodeURIComponent(q)).then(function (r) {
+      if (r.why) { return r; }
+      var list = [];
+      var seen = {};
+      ytmRows(r.data).forEach(function (row) {
+        var id = String(dig(row, ['navigationEndpoint', 'browseEndpoint', 'browseId']) || '');
+        var name = ytmRuns(row, 0).map(function (x) { return String((x && x.text) || ''); }).join('').trim();
+        if (!/^UC[A-Za-z0-9_-]{22}$/.test(id) || !name || seen[id]) { return; }
+        seen[id] = true;
+        var thumbs = dig(row, ['thumbnail', 'musicThumbnailRenderer', 'thumbnail', 'thumbnails']);
+        var thumb = Array.isArray(thumbs) && thumbs.length ? String(thumbs[thumbs.length - 1].url || '') : '';
+        list.push({
+          id: id,
+          title: name,
+          names: [name],
+          thumb: /^https:\/\//.test(thumb) ? thumb : '',
+          count: 0,
+          // 둘째 칸에는 "아티스트 • 구독자 874만명" 같은 설명이 온다.
+          note: ytmRuns(row, 1).map(function (x) { return String((x && x.text) || ''); }).join('').trim()
+        });
+      });
+      return list.length ? { list: list } : { why: '응답에서 가수를 찾지 못함' };
+    });
+  }
+
+  // 가수 화면에서 '노래' 묶음을 찾고, 그 묶음의 전체 목록(재생목록)을 읽는다.
+  // { songs, listId, partial, shuffled } 또는 { why }를 돌려준다.
+  //  listId: 그 가수의 노래가 인기순으로 담긴 재생목록. 이것이 있어야 '모두 재생'을 할 수 있다.
+  //  partial: 전체 목록은 읽지 못해 가수 화면에 나온 대표곡만 담았다는 표시.
+  //  shuffled: 인기순 목록이 따로 없는 가수라, 가수 화면의 '셔플' 버튼이 트는 목록을 대신 담았다는 표시.
+  function ytmArtistSongs(relay, channelId) {
+    return relayGet(relay, '/browse?id=' + encodeURIComponent(channelId)).then(function (r) {
+      if (r.why) { return r; }
+      var shelf = ytmFind(r.data.contents, 'musicShelfRenderer');
+      if (!shelf) { return { why: '가수 화면에서 노래 묶음을 찾지 못함' }; }
+      var top = ytmSongs(shelf, true);
+      var more = String(dig(shelf, ['title', 'runs', 0, 'navigationEndpoint', 'browseEndpoint', 'browseId']) ||
+        dig(shelf, ['bottomEndpoint', 'browseEndpoint', 'browseId']) || '');
+      var listId = more.replace(/^VL/, '');
+      if (!/^[A-Za-z0-9_-]{10,80}$/.test(listId)) {
+        // 곡이 몇 안 되는 가수는 전체 목록이 따로 없다. 화면에 나온 곡만 보여 주고,
+        // 모두 재생에는 가수 화면 맨 위의 '셔플' 버튼이 트는 목록을 쓴다(그것도 없으면 한 곡씩만 재생한다).
+        if (!top.length) { return { why: '가수 화면에서 노래를 찾지 못함' }; }
+        var shuffle = String(dig(r.data, ['header', 'musicImmersiveHeaderRenderer', 'playButton', 'buttonRenderer',
+          'navigationEndpoint', 'watchEndpoint', 'playlistId']) || '');
+        var hasShuffle = /^RD[A-Za-z0-9_-]{8,80}$/.test(shuffle);
+        return { songs: top, listId: hasShuffle ? shuffle : '', partial: false, shuffled: hasShuffle };
+      }
+      return relayGet(relay, '/browse?id=' + encodeURIComponent('VL' + listId)).then(function (p) {
+        var all = p.why ? [] : ytmSongs(ytmFind(p.data.contents, 'musicPlaylistShelfRenderer') || p.data.contents, true);
+        if (all.length) { return { songs: all, listId: listId, partial: false }; }
+        return top.length ? { songs: top, listId: listId, partial: true } : { why: '노래 목록을 읽지 못함' };
+      });
     });
   }
 
@@ -1507,6 +1596,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   var ARTIST_DEFAULT = artistMsg.textContent;
   var ARTIST_PICK_OFFICIAL = '공식 음원이 올라와 있는 가수만 추렸습니다. 가수를 고르세요.';
   var ARTIST_PICK_LOOSE = '공식 음원이 올라온 가수를 찾지 못해, 이름이 비슷한 채널을 보여 줍니다.';
+  var ARTIST_PICK_YTM = 'YouTube Music에 가수로 등록된 이름입니다. 가수를 고르세요.';
   var artistPickMsg = ARTIST_PICK_OFFICIAL;   // 채널 목록으로 돌아갈 때 다시 보여 줄 안내문
 
   // 채널 목록과 인기곡 목록 가운데 하나만 보여 준다.
@@ -1609,10 +1699,11 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       t.className = 'row-title';
       t.textContent = ch.title;
       text.appendChild(t);
-      if (ch.count) {
+      var sub = ch.count ? '공식 음원 ' + ch.count + '곡 발견' : (ch.note || '');
+      if (sub) {
         var c = document.createElement('span');
         c.className = 'row-channel';
-        c.textContent = '공식 음원 ' + ch.count + '곡 발견';
+        c.textContent = sub;
         text.appendChild(c);
       }
       row.appendChild(text);
@@ -1632,12 +1723,13 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     setArtistMsg(lead + apiReason(r) + hint, true);
   }
 
-  // 가수 이름으로 공식 음원을 찾고, 그 음원이 올라와 있는 채널만 가수 후보로 보여 준다.
-  // 후보가 하나뿐이면 고르는 단계를 건너뛰고 바로 인기곡을 불러온다.
-  // 채널 링크나 ID를 넣으면 찾기를 건너뛴다.
+  // 가수를 찾는다. 채널 링크나 ID를 넣으면 찾기를 건너뛴다.
+  // 노래 검색 서버가 설정돼 있으면 YouTube Music의 가수 검색을 먼저 쓰고, 결과를 받지 못하면 공식 검색으로 넘어간다.
+  // 후보가 하나뿐이면 고르는 단계를 건너뛰고 바로 곡을 불러온다.
   function artistSearch(q) {
     var key = store.get(KEYS.apiKey).trim();
-    if (!key) {
+    var relay = store.get(KEYS.ytm);
+    if (!key && !relay) {
       openSettings('API 키를 먼저 넣어 주세요.');
       return Promise.resolve();
     }
@@ -1652,6 +1744,32 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     showArtistSongs(false);
     setArtistMsg('가수 찾는 중…');
 
+    if (!relay) { return apiArtistSearch(q, key, my); }
+    return ytmArtistSearch(relay, q).then(function (out) {
+      if (my !== artistSeq) { return; }
+      if (out.list) {
+        // 찾는 이름과 맞는 가수를 앞에 놓되, 그 밖에는 YouTube Music이 준 순서를 지킨다.
+        var list = out.list.map(function (c, i) {
+          c.match = sameName(c.title, q) ? 1 : 0;
+          c.pos = i;
+          return c;
+        }).sort(function (x, y) { return (y.match - x.match) || (x.pos - y.pos); }).slice(0, 6);
+        artistPickMsg = ARTIST_PICK_YTM;
+        renderChannels(list);
+        if (list.length === 1) { return loadArtist(list[0]); }
+        setArtistMsg(artistPickMsg);
+        return;
+      }
+      if (!key) {
+        setArtistMsg('노래 검색 서버에서 결과를 받지 못해(' + out.why + ') 가수를 찾지 못했습니다. API 키를 넣으면 기존 방식으로 대신 찾습니다.', true);
+        return;
+      }
+      return apiArtistSearch(q, key, my);
+    });
+  }
+
+  // 공식 검색으로 가수 찾기: 가수 이름으로 공식 음원을 찾고, 그 음원이 올라와 있는 채널만 후보로 보여 준다.
+  function apiArtistSearch(q, key, my) {
     return apiGet(buildSearchUrl(q + SONG_HINT, key, true)).then(function (r) {
       if (my !== artistSeq) { return; }
       if (!r.ok) { artistFail('가수를 찾지 못했습니다: ', r); return; }
@@ -1720,18 +1838,8 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     });
   }
 
-  function loadArtist(ch) {
-    var key = store.get(KEYS.apiKey).trim();
-    if (!key) {
-      openSettings('API 키를 먼저 넣어 주세요.');
-      return Promise.resolve();
-    }
-    var my = ++artistSeq;
-    artistList = null;
-    refreshQueueUi();
-    artistSongs.replaceChildren();
-    setArtistMsg((ch.title ? ch.title + ' ' : '') + '곡 불러오는 중…');
-
+  // 공식 방식으로 곡 목록을 읽고, 노래만 남긴 뒤 제목을 한국어 표기로 바꾼다.
+  function apiArtistSongs(ch, key) {
     return fetchArtistSongs(ch, key).then(function (out) {
       if (out.fail || !out.songs.length) { return out; }
       // 노래(공식 음원)만 남긴다. 하나도 가려내지 못한 채널은 받은 그대로 보여 주고 그렇다고 알린다.
@@ -1743,27 +1851,70 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
         out.songs.forEach(function (sng, i) { sng.rank = i + 1; });
       }
       return localizeSongs(out.songs, key).then(function () { return out; });
-    }).then(function (out) {
+    });
+  }
+
+  // 가수의 곡 목록을 불러온다. 노래 검색 서버가 설정돼 있으면 YouTube Music의 가수 화면에서
+  // 그 가수의 노래 재생목록을 받아 오고, 받지 못하면 공식 방식으로 넘어간다.
+  function loadArtist(ch) {
+    var key = store.get(KEYS.apiKey).trim();
+    var relay = store.get(KEYS.ytm);
+    if (!key && !relay) {
+      openSettings('API 키를 먼저 넣어 주세요.');
+      return Promise.resolve();
+    }
+    var my = ++artistSeq;
+    artistList = null;
+    refreshQueueUi();
+    artistSongs.replaceChildren();
+    setArtistMsg((ch.title ? ch.title + ' ' : '') + '곡 불러오는 중…');
+
+    var lead = '';
+    var job;
+    if (relay) {
+      job = ytmArtistSongs(relay, ch.id).then(function (y) {
+        if (y.songs) {
+          y.songs.forEach(function (sng, i) { sng.rank = i + 1; });
+          return { songs: y.songs, listId: y.listId, order: 'ytm', partial: y.partial, shuffled: y.shuffled };
+        }
+        if (!key) { return { relayWhy: y.why }; }
+        lead = '노래 검색 서버에서 이 가수의 노래 목록을 받지 못해(' + y.why + ') 기존 방식으로 불러왔습니다. ';
+        return apiArtistSongs(ch, key);
+      });
+    } else {
+      job = apiArtistSongs(ch, key);
+    }
+
+    return job.then(function (out) {
       if (my !== artistSeq) { return; }
-      if (out.fail) { artistFail('곡을 불러오지 못했습니다: ', out.fail); return; }
+      if (out.relayWhy) {
+        setArtistMsg('노래 검색 서버에서 이 가수의 노래 목록을 받지 못했습니다(' + out.relayWhy + '). API 키를 넣으면 기존 방식으로 대신 불러옵니다.', true);
+        return;
+      }
+      if (out.fail) { artistFail(lead + '곡을 불러오지 못했습니다: ', out.fail); return; }
       if (!out.songs.length) {
-        setArtistMsg('이 채널에서 곡을 찾지 못했습니다. 다른 채널을 골라 보세요.');
+        setArtistMsg(lead + '이 채널에서 곡을 찾지 못했습니다. 다른 채널을 골라 보세요.');
         return;
       }
       out.songs.forEach(function (s, i) { if (!s.rank) { s.rank = i + 1; } });
       renderRows(artistSongs, out.songs, true, out.listId);
-      // 재생목록을 하나도 읽지 못한 경우에는 목록째로 보낼 수 없으므로 '모두 재생'이 없다.
+      // 재생목록을 하나도 얻지 못한 경우에는 목록째로 보낼 수 없으므로 '모두 재생'이 없다.
       artistList = out.listId ? {
         listId: out.listId,
         first: out.songs[0],
         name: artistName(ch.title || out.songs[0].channel || '가수'),
-        from: out.order === 'recent' ? '최신곡부터' : '1위부터'
+        from: out.shuffled ? '섞어서' : (out.order === 'recent' ? '최신곡부터' : '1위부터')
       } : null;
       showArtistSongs(true);
       refreshQueueUi();
       var n = out.songs.length;
       var text;
-      if (out.order === 'popular') {
+      if (out.order === 'ytm') {
+        text = '노래 ' + n + '곡을 YouTube Music의 인기곡 순서로 불러왔습니다.';
+        if (out.partial) { text += ' 전체 목록은 읽지 못해 대표곡만 보여 줍니다. 모두 재생은 전체 목록을 틉니다.'; }
+        if (out.shuffled) { text += ' 이 가수는 인기곡 목록이 따로 없어, 모두 재생은 이 가수의 곡을 섞어서 틉니다.'; }
+        if (!out.listId) { text += ' 이 가수는 모두 재생할 목록이 없어 한 곡씩만 재생합니다.'; }
+      } else if (out.order === 'popular') {
         text = '노래 ' + n + '곡을 인기순으로 불러왔습니다.';
       } else if (out.order === 'recent') {
         text = '인기순 목록을 읽지 못해, 최신순으로 노래 ' + n + '곡을 불러왔습니다.';
@@ -1776,7 +1927,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
         text += ' 노래가 아닌 영상 ' + out.dropped + '개는 뺐습니다.';
         if (out.listId) { text += ' 모두 재생은 채널의 목록을 통째로 틀기 때문에 그 영상도 함께 나옵니다.'; }
       }
-      setArtistMsg(text);
+      setArtistMsg(lead + text);
     }).catch(function () {
       if (my !== artistSeq) { return; }
       setArtistMsg('요청을 보내지 못했습니다. 인터넷 연결을 확인하세요.', true);
