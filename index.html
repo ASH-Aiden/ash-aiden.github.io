@@ -94,7 +94,14 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .msg { min-height: 1.5em; margin: 12px 0 0; font-size: 0.875rem; color: var(--ink-soft); }
 .msg.is-error { color: var(--danger); }
 
-main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+/* 아래에 고정된 조작부에 목록 끝이 가려지지 않게 그 높이만큼 비워 둔다.
+   .wrap의 padding 축약형이 이 값을 덮어쓰지 않도록 main.wrap으로 적는다.
+   --deck-h는 스크립트가 조작부의 실제 높이를 재서 넣는다. */
+main.wrap { padding-bottom: calc(var(--deck-h, 150px) + 24px + env(safe-area-inset-bottom)); }
+
+.more { margin-top: 14px; }
+.more .btn-quiet { width: 100%; }
+.more p { margin: 8px 0 0; font-size: 0.8125rem; color: var(--ink-soft); text-align: center; }
 
 .results { list-style: none; margin: 8px -16px 0; padding: 0; border-top: 1px solid var(--line); }
 .row {
@@ -201,6 +208,35 @@ dialog::backdrop { background: rgba(24, 34, 44, 0.55); }
 
 [hidden] { display: none !important; }
 
+/* 조작부 윗줄: 왼쪽에 보낸 곡, 오른쪽에 음량 버튼 */
+.deck-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.deck-top .sent { flex: 1; min-width: 0; margin: 0; }
+.vol { flex: none; display: flex; gap: 8px; }
+.vol button {
+  width: 52px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: #2B3946;
+  color: #E9EDF0;
+  box-shadow: inset 0 0 0 1px var(--deck-line);
+}
+.vol button:active { background: #3A4A59; }
+.vol svg { width: 24px; height: 24px; fill: currentColor; }
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -252,7 +288,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
 <body>
 
 <header class="wrap top">
-  <h1>🔈🔊</h1>
+  <h1><a href="./" id="home" class="home" aria-label="처음 화면으로">🔈🔊</a></h1>
   <button id="openSettings" class="icon-btn" type="button" aria-label="설정 열기">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
       <line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.5" fill="#E4E7EA"/>
@@ -275,6 +311,10 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     <label class="check"><input type="checkbox" id="musicOnly" checked> 음악으로 분류된 영상만 찾기</label>
     <p id="msg" class="msg" role="status" aria-live="polite">검색한 뒤 곡을 누르면 마샬에서 재생합니다.</p>
     <ul id="results" class="results"></ul>
+    <div id="moreWrap" class="more" hidden>
+      <button type="button" id="more" class="btn-quiet">50곡 더 보기</button>
+      <p>한 번 누를 때마다 하루 검색 횟수 100회에서 1회를 씁니다.</p>
+    </div>
   </section>
 
   <section id="panelChart" role="tabpanel" aria-labelledby="tabChart" hidden>
@@ -288,9 +328,19 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   </section>
 </main>
 
-<footer class="deck">
+<footer class="deck" id="deck">
   <div class="wrap">
-    <p id="sent" class="sent" role="status" aria-live="polite"><span id="sentText">아직 보낸 곡이 없습니다</span></p>
+    <div class="deck-top">
+      <p id="sent" class="sent" role="status" aria-live="polite"><span id="sentText">아직 보낸 곡이 없습니다</span></p>
+      <div class="vol" id="vol" role="group" aria-label="음량">
+        <button type="button" data-cmd="voldown" aria-label="음량 줄이기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="3,9 7,9 12,5 12,19 7,15 3,15"/><rect x="15" y="11" width="7" height="2"/></svg>
+        </button>
+        <button type="button" data-cmd="volup" aria-label="음량 키우기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="3,9 7,9 12,5 12,19 7,15 3,15"/><rect x="15" y="11" width="7" height="2"/><rect x="17.5" y="8.5" width="2" height="7"/></svg>
+        </button>
+      </div>
+    </div>
     <div class="keys" id="keys">
       <button type="button" data-cmd="prev" aria-label="이전 곡">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="2.5" height="14"/><polygon points="19,5 19,19 9,12"/></svg>
@@ -361,7 +411,9 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   var CMD_TEXT = {
     prev: '이전 곡 명령을 보냈습니다',
     pp: '재생·일시정지 명령을 보냈습니다',
-    next: '다음 곡 명령을 보냈습니다'
+    next: '다음 곡 명령을 보냈습니다',
+    voldown: '음량 내리기 명령을 보냈습니다',
+    volup: '음량 올리기 명령을 보냈습니다'
   };
 
   function $(id) { return document.getElementById(id); }
@@ -385,14 +437,16 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     return doc.documentElement.textContent || '';
   }
 
-  function buildSearchUrl(q, key, musicOnly) {
+  // 한 번에 받을 수 있는 최대치인 50개씩 받는다. pageToken을 주면 그다음 50개를 받는다.
+  function buildSearchUrl(q, key, musicOnly, pageToken) {
     var p = new URLSearchParams();
     p.set('part', 'snippet');
     p.set('type', 'video');
-    p.set('maxResults', '12');
+    p.set('maxResults', '50');
     p.set('q', q);
     p.set('key', key);
     if (musicOnly) { p.set('videoCategoryId', '10'); }
+    if (pageToken) { p.set('pageToken', pageToken); }
     return API + 'search?' + p.toString();
   }
 
@@ -462,6 +516,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   var dialog = $('settings');
   var settingsIntro = $('settingsIntro');
   var INTRO_DEFAULT = settingsIntro.textContent;
+  var MSG_DEFAULT = msg.textContent;
 
   function setMsg(text, isError) {
     msg.textContent = text;
@@ -473,10 +528,30 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     chartMsg.classList.toggle('is-error', !!isError);
   }
 
-  function setSent(text, ok) {
+  // 조작부 윗줄의 글자. ok가 true면 보냄, false면 오류, null이면 아직 아무것도 안 보낸 상태.
+  var SENT_DEFAULT = sentText.textContent;
+  var sentBase = null;    // 잠깐 다른 글자를 띄운 뒤 되돌아갈 내용
+  var sentTimer = 0;
+
+  function paintSent(text, ok) {
     sentText.textContent = text;
-    sent.classList.toggle('is-on', !!ok);
-    sent.classList.toggle('is-error', !ok);
+    sent.classList.toggle('is-on', ok === true);
+    sent.classList.toggle('is-error', ok === false);
+  }
+
+  function setSent(text, ok) {
+    clearTimeout(sentTimer);
+    sentBase = { text: text, ok: ok };
+    paintSent(text, ok);
+  }
+
+  // 음량처럼 자주 누르는 명령은 잠깐만 알리고, 보낸 곡 표시로 되돌린다.
+  function flashSent(text) {
+    clearTimeout(sentTimer);
+    paintSent(text, true);
+    sentTimer = setTimeout(function () {
+      if (sentBase) { paintSent(sentBase.text, sentBase.ok); } else { paintSent(SENT_DEFAULT, null); }
+    }, 1600);
   }
 
   function openSettings(reason) {
@@ -501,14 +576,14 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
 
   // 마샬로 명령을 보낸다. 응답 내용은 브라우저가 읽지 못하게 막혀 있어
   // "보냈다"까지만 알 수 있고, 마샬이 실제로 받았는지는 알 수 없다.
-  function sendToFlip(path, okText) {
+  function sendToFlip(path, okText, brief) {
     var base = normalizeBase(store.get(KEYS.base));
     if (!base) {
       openSettings('마샬 주소를 먼저 넣어 주세요.');
       return Promise.resolve(false);
     }
     return fetch(base + path, { mode: 'no-cors', cache: 'no-store' }).then(function () {
-      setSent(okText, true);
+      if (brief) { flashSent(okText); } else { setSent(okText, true); }
       return true;
     }).catch(function () {
       setSent('마샬 주소로 보내지 못했습니다. 주소와 인터넷 연결을 확인하세요.', false);
@@ -545,7 +620,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     return { vid: vid, title: title, channel: channel, thumb: thumbOf(sn), rank: typeof sn.position === 'number' ? sn.position + 1 : 0 };
   }
 
-  function renderRows(listEl, songs, withRank) {
+  function rowsFragment(songs, withRank) {
     var frag = document.createDocumentFragment();
     songs.forEach(function (s) {
       var li = document.createElement('li');
@@ -594,7 +669,41 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       li.appendChild(row);
       frag.appendChild(li);
     });
-    listEl.replaceChildren(frag);
+    return frag;
+  }
+
+  function renderRows(listEl, songs, withRank) {
+    listEl.replaceChildren(rowsFragment(songs, withRank));
+  }
+
+  function appendRows(listEl, songs, withRank) {
+    listEl.appendChild(rowsFragment(songs, withRank));
+  }
+
+  // ----- 검색 -----
+  var searchSeq = 0;        // 늦게 온 응답을 버리기 위한 번호
+  var searchState = null;   // 지금 보이는 검색: { q, musicOnly, token, seen, count }
+  var moreWrap = $('moreWrap');
+  var moreBtn = $('more');
+
+  function searchFail(r) {
+    var hint = '';
+    if (r.status === 403) { hint = ' 하루 검색 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
+    if (r.status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
+    setMsg('검색하지 못했습니다: ' + apiReason(r) + hint, true);
+  }
+
+  // 쪽을 넘기다 보면 같은 영상이 다시 올 수 있어 이미 보인 것은 뺀다.
+  function newSongs(st, items) {
+    var out = [];
+    (items || []).forEach(function (it) {
+      var s = songFromSearch(it);
+      if (!s || st.seen[s.vid]) { return; }
+      st.seen[s.vid] = true;
+      out.push(s);
+    });
+    st.count += out.length;
+    return out;
   }
 
   function search(q) {
@@ -603,28 +712,59 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
       openSettings('API 키를 먼저 넣어 주세요.');
       return Promise.resolve();
     }
+    var my = ++searchSeq;
+    var st = { q: q, musicOnly: musicOnly.checked, token: '', seen: {}, count: 0 };
+    searchState = null;
+    moreBtn.disabled = false;
+    moreWrap.hidden = true;
     setMsg('검색 중…');
     results.replaceChildren();
 
-    return apiGet(buildSearchUrl(q, key, musicOnly.checked)).then(function (r) {
-      if (!r.ok) {
-        var hint = '';
-        if (r.status === 403) { hint = ' 하루 검색 한도를 넘었거나 키 제한에 걸렸을 수 있습니다.'; }
-        if (r.status === 400) { hint = ' API 키가 맞는지 확인하세요.'; }
-        setMsg('검색하지 못했습니다: ' + apiReason(r) + hint, true);
-        return;
-      }
-      var songs = (r.data.items || []).map(songFromSearch).filter(Boolean);
+    return apiGet(buildSearchUrl(q, key, st.musicOnly)).then(function (r) {
+      if (my !== searchSeq) { return; }
+      if (!r.ok) { searchFail(r); return; }
+      var songs = newSongs(st, r.data.items);
       if (!songs.length) {
         setMsg('결과가 없습니다. 검색어를 바꾸거나 "음악으로 분류된 영상만 찾기"를 꺼 보세요.');
         return;
       }
-      setMsg('곡을 누르면 마샬에서 재생합니다.');
+      st.token = r.data.nextPageToken || '';
+      searchState = st;
       renderRows(results, songs, false);
+      setMsg(st.count + '곡을 표시했습니다. 곡을 누르면 마샬에서 재생합니다.');
+      moreWrap.hidden = !st.token;
     }).catch(function () {
+      if (my !== searchSeq) { return; }
       setMsg('검색 요청을 보내지 못했습니다. 인터넷 연결을 확인하세요.', true);
     });
   }
+
+  // 같은 검색의 다음 50개를 받아 목록 끝에 붙인다. 실패해도 이미 보이는 목록은 그대로 둔다.
+  function searchMore() {
+    var st = searchState;
+    var key = store.get(KEYS.apiKey).trim();
+    if (!st || !st.token || !key) { return Promise.resolve(); }
+    var my = ++searchSeq;
+    moreBtn.disabled = true;
+    setMsg('더 불러오는 중…');
+
+    return apiGet(buildSearchUrl(st.q, key, st.musicOnly, st.token)).then(function (r) {
+      if (my !== searchSeq) { return; }
+      moreBtn.disabled = false;
+      if (!r.ok) { searchFail(r); return; }
+      var songs = newSongs(st, r.data.items);
+      st.token = r.data.nextPageToken || '';
+      appendRows(results, songs, false);
+      moreWrap.hidden = !st.token;
+      setMsg(st.count + '곡을 표시했습니다.' + (st.token ? ' 곡을 누르면 마샬에서 재생합니다.' : ' 더 불러올 결과가 없습니다.'));
+    }).catch(function () {
+      if (my !== searchSeq) { return; }
+      moreBtn.disabled = false;
+      setMsg('검색 요청을 보내지 못했습니다. 인터넷 연결을 확인하세요.', true);
+    });
+  }
+
+  moreBtn.addEventListener('click', searchMore);
 
   // ----- 차트 -----
   var chartSeq = 0;       // 차트를 빠르게 바꿔 눌렀을 때 늦게 온 응답을 버리기 위한 번호
@@ -732,6 +872,25 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   tabSearch.addEventListener('click', function () { showTab('search'); });
   tabChart.addEventListener('click', function () { showTab('chart'); });
 
+  // 맨 위 제목을 누르면 처음 화면(검색 탭, 빈 검색창)으로 돌아간다.
+  // 페이지를 다시 불러오지 않으므로 불러온 차트와 재생 표시는 그대로 남는다.
+  function goHome() {
+    showTab('search');
+    $('q').value = '';
+    searchSeq += 1;          // 받는 중이던 검색 응답은 버린다
+    searchState = null;
+    moreBtn.disabled = false;
+    moreWrap.hidden = true;
+    results.replaceChildren();
+    setMsg(MSG_DEFAULT);
+    try { window.scrollTo(0, 0); } catch (e) { /* 스크롤을 지원하지 않는 환경 */ }
+  }
+
+  $('home').addEventListener('click', function (e) {
+    e.preventDefault();
+    goHome();
+  });
+
   chips.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('button[data-chart]') : null;
     if (!b) { return; }
@@ -767,6 +926,13 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     var b = e.target.closest ? e.target.closest('button[data-cmd]') : null;
     if (!b) { return; }
     sendToFlip('/ctl?cmd=' + encodeURIComponent(b.dataset.cmd), CMD_TEXT[b.dataset.cmd]);
+  });
+
+  // 음량: 누를 때마다 한 칸씩. 같은 /ctl 주소로 cmd=volup, cmd=voldown을 보낸다.
+  $('vol').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-cmd]') : null;
+    if (!b) { return; }
+    sendToFlip('/ctl?cmd=' + encodeURIComponent(b.dataset.cmd), CMD_TEXT[b.dataset.cmd], true);
   });
 
   musicOnly.addEventListener('change', function () {
@@ -817,6 +983,16 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     // 차트 탭을 보고 있었다면 바뀐 설정으로 다시 불러온다.
     if (!panelChart.hidden && key) { loadChart(store.get(KEYS.chart) || 'popular'); }
   });
+
+  // 아래에 고정된 조작부의 실제 높이를 재서, 목록 끝이 가려지지 않도록 여백으로 쓴다.
+  var deck = $('deck');
+  function syncDeckHeight() {
+    var h = deck.offsetHeight;
+    if (h) { document.documentElement.style.setProperty('--deck-h', h + 'px'); }
+  }
+  syncDeckHeight();
+  window.addEventListener('resize', syncDeckHeight);
+  if (typeof ResizeObserver === 'function') { new ResizeObserver(syncDeckHeight).observe(deck); }
 
   // 시작
   if (store.get(KEYS.musicOnly) === '0') { musicOnly.checked = false; }
