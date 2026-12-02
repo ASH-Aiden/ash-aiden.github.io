@@ -489,7 +489,9 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
 
     <h3>이어서 재생</h3>
     <label class="check"><input type="checkbox" id="queueOn"> 차트와 가수 인기곡을 순서대로 이어서 재생</label>
-    <p class="group-help">재생용 폰의 MacroDroid에 식별자가 ytl인 매크로를 만든 뒤에 켭니다. 켜면 목록에서 고른 곡을 /ytl?vid=곡ID&amp;list=목록ID 로 보내고, 꺼 두면 지금처럼 한 곡만 보냅니다.</p>
+    <p class="group-help">재생용 폰의 MacroDroid에 식별자가 ytl인 매크로를 만든 뒤에 켭니다. 켜면 '모두 재생' 버튼이 목록을 통째로 보냅니다(/ytl?vid=첫 곡ID&amp;list=목록ID). 목록에서 곡을 누르면 그 곡 하나만 틉니다.</p>
+    <label class="check"><input type="checkbox" id="rowQueueOn"> 곡을 누르면 그 곡부터 목록을 이어서 재생</label>
+    <p class="group-help">위 항목을 켠 상태에서만 적용됩니다. 켜면 누른 곡과 목록을 함께 보냅니다(/ytl?vid=누른 곡ID&amp;list=목록ID). 켠 뒤에 어떤 곡을 눌러도 목록의 첫 곡이 나오면 재생용 폰이 이 방식대로 틀지 못하는 것이니 꺼 두세요.</p>
 
     <div class="actions">
       <button type="button" id="closeSettings" class="btn-quiet">닫기</button>
@@ -507,7 +509,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     tab: 'flip4remote.tab', chart: 'flip4remote.lastChart', queue: 'flip4remote.queue',
     c1Name: 'flip4remote.c1Name', c1List: 'flip4remote.c1List',
     c2Name: 'flip4remote.c2Name', c2List: 'flip4remote.c2List',
-    np: 'flip4remote.np', ytm: 'flip4remote.ytm'
+    np: 'flip4remote.np', ytm: 'flip4remote.ytm', rowQueue: 'flip4remote.rowQueue'
   };
   var CHART_DEFAULT_NAME = { c1: '추가 차트 1', c2: '추가 차트 2' };
   // YouTube Music이 운영하는 'Top 100 Songs South Korea' 차트 재생목록.
@@ -726,6 +728,11 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     artistMsg.classList.toggle('is-error', !!isError);
   }
 
+  // 설정의 '곡을 누르면 그 곡부터 목록을 이어서 재생'이 켜져 있는지(이어서 재생이 켜져 있을 때만 뜻이 있다)
+  function rowQueueOn() {
+    return store.get(KEYS.queue) === '1' && store.get(KEYS.rowQueue) === '1';
+  }
+
   // 설정의 '이어서 재생'이 켜져 있는지
   function queueOn() {
     return store.get(KEYS.queue) === '1';
@@ -767,6 +774,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     $('c2Name').value = store.get(KEYS.c2Name);
     $('c2List').value = store.get(KEYS.c2List);
     $('queueOn').checked = queueOn();
+    $('rowQueueOn').checked = store.get(KEYS.rowQueue) === '1';
     settingsIntro.textContent = reason || INTRO_DEFAULT;
     settingsIntro.classList.toggle('is-error', !!reason);
     if (typeof dialog.showModal === 'function') {
@@ -869,7 +877,7 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     };
   }
 
-  // listId를 주면 각 줄에 그 재생목록을 적어 둔다. '이어서 재생'이 켜져 있을 때 그 목록째로 보낸다.
+  // listId를 주면 각 줄에 그 재생목록을 적어 둔다. 설정에서 '곡을 누르면 그 곡부터 목록을 이어서 재생'을 켰을 때 함께 보낸다.
   function rowsFragment(songs, withRank, listId) {
     var frag = document.createDocumentFragment();
     songs.forEach(function (s) {
@@ -2065,13 +2073,15 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
   });
 
   // 검색 결과와 차트, 어느 목록에서 눌러도 같은 방식으로 보낸다.
-  // 이어서 재생이 켜져 있고 그 줄에 재생목록이 적혀 있으면, 고른 곡부터 그 목록 순서대로 틀도록 /ytl 로 보낸다.
+  // 목록에서 곡을 누르면 기본으로는 그 곡 하나만 보낸다(/yt). 누른 곡이 반드시 나오게 하기 위해서다.
+  // 곡과 목록을 함께 보내면(/ytl) 재생용 폰에 따라 누른 곡이 아니라 목록의 첫 곡부터 틀 수 있어서,
+  // 그 방식은 설정에서 따로 켰을 때만 쓴다.
   function onRowClick(e) {
     var row = e.target.closest ? e.target.closest('button.row') : null;
     if (!row) { return; }
     var vid = encodeURIComponent(row.dataset.vid);
     var listId = row.dataset.list;
-    var path = (listId && queueOn())
+    var path = (listId && rowQueueOn())
       ? '/ytl?vid=' + vid + '&list=' + encodeURIComponent(listId)
       : '/yt?vid=' + vid;
     sendToFlip(path, '마샬로 보냈습니다: ' + row.dataset.title).then(function (ok) {
@@ -2304,7 +2314,8 @@ dialog { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
     }
     var npChanged = np !== store.get(KEYS.np);
     var saved = store.set(KEYS.apiKey, key) && store.set(KEYS.base, base) &&
-      store.set(KEYS.queue, $('queueOn').checked ? '1' : '0') && store.set(KEYS.np, np) && store.set(KEYS.ytm, ytm);
+      store.set(KEYS.queue, $('queueOn').checked ? '1' : '0') && store.set(KEYS.np, np) && store.set(KEYS.ytm, ytm) &&
+      store.set(KEYS.rowQueue, $('rowQueueOn').checked ? '1' : '0');
     charts.forEach(function (c) {
       saved = saved && store.set(KEYS[c.w + 'Name'], c.name) && store.set(KEYS[c.w + 'List'], c.id);
     });
