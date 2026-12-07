@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>위 회복 30일</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="위 회복 30일">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 약국 복약 안내처럼 차분하고 짧게
+   IDEA: 약 상자 라벨처럼 칸이 나뉜 30일 복약·생활 수첩
+   PICTURE: 오늘 체크리스트 자체, 그 위의 30칸 진행 띠
+   COLOUR and TYPE: 흰 바탕, 에메랄드 #00a86b 블록, 연분홍 #ffd6e0 블록, 검정 잉크 / Noto Sans KR
+   LAYOUT: 라벨 머리 → 일정 카드 → 오늘 체크 → 통증 기록 → 7일 흐름 → 경고·설정·출처 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111111,#e9f5ef);--mut:light-dark(#4f5752,#9db8aa);--acc:light-dark(#00754e,#3ddc97);--em:light-dark(#00a86b,#1f9d6b);--onem:light-dark(#0b0b0b,#03110b);--pink:light-dark(#ffd6e0,#3a1f2a);--pk:light-dark(#5b1a2b,#ffd6e0);--card:light-dark(#f1f7f3,#0b2219);--line:light-dark(#d2e1d8,#1f3a2e);--warn:light-dark(#b42318,#ff8f80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(16px,3vw,32px) max(5vw,16px);max-width:880px;margin:0 auto}
+h1,h2,h3{line-height:1.2;text-wrap:balance;margin:0}
+a{color:var(--acc)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.chk input,.it input{width:24px;height:24px;flex:none;accent-color:var(--em)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.lab{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);border-radius:18px;overflow:hidden}
+.lab>div{padding:18px 20px}
+.l1{background:var(--em);color:var(--onem)}
+.l1 p{margin:0;font-weight:700}
+.l1 h1{font-size:clamp(30px,6vw,44px);font-weight:800;margin:4px 0}
+.l2{background:var(--pink);color:var(--pk);display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.cnt{font-size:clamp(34px,7vw,48px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.nav{display:flex;gap:6px}
+.nav button{min-width:44px;height:44px;border-radius:12px;border:1px solid currentColor;background:transparent;color:inherit;font-size:18px;font-weight:700}
+.nav .td{font-size:14px;padding:0 12px}
+.dots{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:3px;margin-top:14px}
+.dots i{height:12px;border-radius:3px;background:var(--line)}
+.dots i.part{background:color-mix(in srgb,var(--em) 40%,var(--line))}
+.dots i.done{background:var(--em)}
+.dots i.cur{outline:2px solid var(--ink);outline-offset:1px}
+.dl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
+.pre{margin:10px 0 0;font-size:14px;color:var(--mut)}
+@media(max-width:520px){.lab{grid-template-columns:1fr}.l2{flex-direction:row;align-items:center}}
+</style>
+<header class="band">
+  <div class="lab">
+    <div class="l1">
+      <p>위 회복 30일 · 12/7 ~ 1/5</p>
+      <h1 id="dt">오늘</h1>
+      <p id="nth"></p>
+    </div>
+    <div class="l2">
+      <div><div class="cnt" id="cnt">0/0</div><div>오늘 체크</div></div>
+      <div class="nav">
+        <button id="pv" aria-label="이전 날">‹</button>
+        <button id="td" class="td">오늘</button>
+        <button id="nx" aria-label="다음 날">›</button>
+      </div>
+    </div>
+  </div>
+  <div class="dots" id="dots" aria-label="30일 진행 현황"></div>
+  <div class="dl"><span>12/7</span><span>다 체크한 날은 칸이 채워집니다</span><span>1/5</span></div>
+  <p class="pre" id="pre"></p>
+</header>
+
+<style>
+#msb[hidden]{display:none}
+.ms{display:grid;gap:14px}
+.mc{background:var(--pink);color:var(--pk);border-radius:18px;padding:18px 20px}
+.mc.alert{outline:3px solid var(--warn)}
+.mc h2{font-size:21px;font-weight:800;margin-bottom:8px}
+.mc h3{font-size:16px;margin:10px 0 4px}
+.mc ul{margin:0 0 12px;padding-left:1.2em}
+.mc .chk{background:var(--bg);color:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0 10px}
+.kpi b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:13px}
+.ws{display:grid;gap:6px}
+.chk.sm{font-weight:400;font-size:15px}
+.alarm{background:var(--warn);color:var(--bg);padding:10px 14px;border-radius:12px;font-weight:700}
+.alarm[hidden]{display:none}
+.hpd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.hpd input{min-height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
+@media(max-width:600px){.cols{grid-template-columns:1fr}}
+</style>
+<section class="band" id="msb" style="padding-top:0" hidden>
+  <div class="ms" id="ms"></div>
+</section>
+
+<style>
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grp{background:var(--card);border-radius:18px;padding:14px}
+.grp h3{font-size:15px;color:var(--acc);margin:2px 4px 8px}
+.it{display:flex;gap:12px;align-items:flex-start;padding:10px 8px;border-radius:12px;cursor:pointer;min-height:44px}
+.it+.it{border-top:1px solid var(--line)}
+.it b{display:block;font-size:17px}
+.it small{display:block;font-size:14px;color:var(--mut);line-height:1.45}
+.it.on b{color:var(--acc)}
+.sec{font-size:22px;font-weight:800;margin:0 0 12px}
+@media(max-width:600px){.list{grid-template-columns:1fr}}
+</style>
+<main class="band" style="padding-top:0">
+  <h2 class="sec">오늘 할 일</h2>
+  <div class="list" id="list"></div>
+</main>
+
+<style>
+.log{background:var(--card);border-radius:18px;padding:18px}
+.pf{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 14px;align-items:end}
+.pf label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.pf input[type=time],.pf input[type=text]{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.rg{display:flex;gap:10px;align-items:center}
+.rg input{flex:1;height:44px;accent-color:var(--em)}
+.rg output{font-size:28px;font-weight:800;min-width:2ch;text-align:right;color:var(--ink)}
+.wide{grid-column:1/-1}
+#padd{min-height:44px;border:0;border-radius:12px;background:var(--em);color:var(--onem);font-weight:800;padding:0 18px}
+#plist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+#plist li{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:6px 6px 6px 14px}
+#plist .lv{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+#plist .fd{flex:1;color:var(--mut);overflow-wrap:anywhere}
+#plist button{min-width:44px;height:44px;border:0;background:transparent;font-size:20px;color:var(--mut)}
+.tip{font-size:14px;color:var(--mut);margin:8px 0 0}
+</style>
+<section class="band" style="padding-top:0">
+  <h2 class="sec">통증 기록</h2>
+  <div class="log">
+    <div class="pf">
+      <label>시각<input type="time" id="pt"></label>
+      <label>강도 (0 없음 ~ 10 최악)<span class="rg"><input type="range" id="ps" min="0" max="10" step="1" value="3"><output id="pso">3</output></span></label>
+      <label class="wide">직전에 먹은 것<input type="text" id="pfd" maxlength="80" placeholder="김치찌개, 커피"></label>
+      <button id="padd" class="wide">기록 추가</button>
+    </div>
+    <ul id="plist"></ul>
+    <p class="tip">아플 때마다 하나씩 남기면 일요일 점검에서 자주 겹치는 음식을 골라 줍니다.</p>
+  </div>
+</section>
+
+<style>
+.tr{display:grid;grid-template-columns:72px minmax(0,1fr) 48px;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.tr .td2{font-size:14px;white-space:nowrap}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--em)}
+.tn{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.tp{grid-column:2/4;font-size:13px;color:var(--mut)}
+.tp.hi{color:var(--warn);font-weight:700}
+</style>
+<section class="band" style="padding-top:0">
+  <h2 class="sec">최근 7일 흐름</h2>
+  <div id="trend"></div>
+</section>
+
+<style>
+.warn{border-left:5px solid var(--warn);border-radius:0;padding:4px 0 4px 16px}
+.warn h2{font-size:21px;color:var(--warn)}
+.warn ul{margin:8px 0 0;padding-left:1.2em}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.sync{font-size:14px;color:var(--mut);margin:12px 0 0}
+.src{font-size:14px;color:var(--mut)}
+.src ul{padding-left:1.2em}
+@media(max-width:600px){.set{grid-template-columns:1fr}}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="warn">
+    <h2>바로 병원에 가야 할 때</h2>
+    <ul>
+      <li>삼키기 어렵거나 음식이 걸리는 느낌, 계속되는 구토, 일부러 빼지 않았는데 줄어든 체중</li>
+      <li>피나 커피 찌꺼기 같은 것을 토함, 검거나 검붉은 변, 참기 힘든 복통</li>
+      <li>피를 토하거나 정신이 흐려지면 119</li>
+    </ul>
+  </div>
+</section>
+<section class="band" style="padding-top:0">
+  <h2 class="sec">내 치료 상황</h2>
+  <div class="set">
+    <label class="chk"><input type="checkbox" data-cfg="visit"> 소화기내과 진료 다녀옴</label>
+    <label class="chk"><input type="checkbox" data-cfg="rx"> 처방약 먹는 중</label>
+    <label class="chk"><input type="checkbox" data-cfg="hp"> 헬리코박터 제균치료 받음</label>
+    <label class="chk"><input type="checkbox" data-cfg="revisit"> 재진(CRP 재검) 다녀옴</label>
+  </div>
+  <p class="sync" id="sync">기록 저장소에 연결하는 중…</p>
+  <div class="src">
+    <p>근거</p>
+    <ul>
+      <li>생활 수칙: <a href="https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=6777">질병관리청 국가건강정보포털 「위염」 생활습관 관리</a>, <a href="https://seoul.hyumc.com/hydic/view.do?no=1283">한양대병원 「위염」 예방·생활습관</a></li>
+      <li>진통제: <a href="https://www.mayoclinic.org/diseases-conditions/gastritis/diagnosis-treatment/drc-20355813">Mayo Clinic 「Gastritis」 Self-care</a></li>
+      <li>제균 확인검사 시점: <a href="https://gi.org/journals-publications/ebgi/schoenfeld_sep2024/">ACG 2024 지침 요약</a> (항생제 종료 4주 후, 위산억제제 2주 중단 후)</li>
+      <li>CRP: <a href="https://radiopaedia.org/articles/60007">Radiopaedia 「C-reactive protein」</a> (반감기 19시간, 자극이 계속되는 동안 유지)</li>
+      <li>식단·운동과 CRP: <a href="https://pubmed.ncbi.nlm.nih.gov/24787907/">지중해식 식단 메타분석</a> (12주 이상, 약 −1 mg/L), <a href="https://pubmed.ncbi.nlm.nih.gov/27445361/">운동 메타분석</a> (83건, 효과 크기 0.26)</li>
+      <li>수면과 CRP: <a href="https://pubmed.ncbi.nlm.nih.gov/26140821/">Irwin 등 2016 메타분석</a> (72개 연구, 수면 장애·8시간 넘는 긴 수면이 CRP 상승과 관련. 관찰 연구 중심)</li>
+      <li>체중과 CRP: <a href="https://pubmed.ncbi.nlm.nih.gov/17210875/">Selvin 등 2007 체계적 문헌고찰</a> (체중 1kg 감량당 CRP 평균 약 0.13 mg/L 감소)</li>
+      <li>양배추:<a href="https://kormedi.com/1221605/">코메디닷컴 기사</a> (1940년 쥐 실험 소개). 사람 대상 최근 임상 근거는 확인하지 못했습니다.</li>
+    </ul>
+    <p>공개 자료를 정리한 생활 관리 도구이며 진료를 대신하지 않습니다.</p>
+  </div>
+</section>
+
+<script>
+{
+const START=new Date(2026,11,7),N=30,LK='gut30';
+const pad=n=>String(n).padStart(2,'0');
+const dk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const dateOf=i=>new Date(2026,11,7+i);
+const W=['일','월','화','수','목','금','토'];
+const md=d=>(d.getMonth()+1)+'/'+d.getDate();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const IT=[
+ {g:'아침',k:'sleep',t:'어젯밤 7~8시간 잠',d:'잠드는 시간을 일정하게. 8시간을 훌쩍 넘기는 것도 좋지 않습니다.'},
+ {g:'아침',k:'cab',t:'양배추 환 (아침)'},
+ {g:'아침',k:'rx',t:'처방약 먹기',d:'약 봉투에 적힌 시간·양대로, 끝까지.',rx:1},
+ {g:'점심',k:'cab2',t:'양배추 환 (점심)'},
+ {g:'식사',k:'meal',t:'세 끼를 적게, 제때 먹기',d:'과식하지 않기.'},
+ {g:'식사',k:'chew',t:'천천히 충분히 씹기'},
+ {g:'식사',k:'irr',t:'자극 음식 피하기',d:'맵고 짠 음식, 기름진 음식, 탄산, 커피, 탄 음식.'},
+ {g:'0이 목표',k:'alc',t:'술 0잔'},
+ {g:'0이 목표',k:'nsaid',t:'진통소염제 마음대로 먹지 않기',d:'이부프로펜·아스피린 등. 필요하면 의사·약사와 상의.'},
+ {g:'저녁',k:'walk',t:'걷기 30분',d:'숨이 조금 찰 정도로. 복통이 심한 날은 쉬기.'},
+ {g:'저녁',k:'late',t:'자기 전에는 먹지 않기'},
+ {g:'저녁',k:'log',t:'통증 기록 마치기',d:'아팠으면 아래에 적고, 없었으면 그냥 체크.'}
+];
+const WS=['삼키기 어렵거나 음식이 걸림','구토가 계속됨','일부러 빼지 않았는데 체중이 줆','피나 커피 찌꺼기 같은 것을 토함','검거나 검붉은 변','참기 힘든 복통'];
+let S=null;try{S=JSON.parse(localStorage.getItem(LK))}catch(e){}
+const norm=o=>{o=o&&typeof o==='object'?o:{};o.days=o.days&&typeof o.days==='object'?o.days:{};o.cfg=o.cfg&&typeof o.cfg==='object'?o.cfg:{};o.u=+o.u||0;return o};
+S=norm(S);
+const peek=k=>{const d=S.days[k]||{};return{c:d.c||{},p:Array.isArray(d.p)?d.p:[],w:d.w||{},kg:typeof d.kg==='number'?d.kg:null}};
+const day=k=>{const d=S.days[k]||(S.days[k]={});d.c=d.c||{};d.p=Array.isArray(d.p)?d.p:[];d.w=d.w||{};return d};
+const vis=()=>IT.filter(x=>!x.rx||S.cfg.rx);
+const cntOf=k=>{const c=peek(k).c;return vis().filter(x=>c[x.k]).length};
+const t0=new Date();t0.setHours(0,0,0,0);
+const raw=Math.round((t0-START)/864e5);
+const todayI=Math.max(0,Math.min(N-1,raw));
+let cur=todayI;
+
+let ref=null,dirty=false,writing=false,tmr=null;
+const setSync=m=>{$('sync').textContent={ok:'기록이 내 계정에 저장됩니다. 다른 기기에서 열어도 이어집니다.',local:'기록이 이 기기의 브라우저에만 저장됩니다.',slow:'계정 저장소에 아직 연결되지 않았습니다. 기록은 이 기기에 먼저 저장됩니다.',full:'저장 공간이 가득 차 계정에 저장하지 못했습니다. 이 기기에는 남아 있습니다.'}[m]||''};
+function cache(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
+function touch(){S.u=Date.now();cache();dirty=true;clearTimeout(tmr);tmr=setTimeout(flush,800)}
+async function flush(){
+ if(!ref||!dirty)return;
+ if(writing){clearTimeout(tmr);tmr=setTimeout(flush,600);return}
+ writing=true;dirty=false;
+ try{await ref.set(JSON.parse(JSON.stringify(S)));setSync('ok')}
+ catch(e){dirty=true;setSync(e&&e.code==='quota_exceeded'?'full':'local');if(e&&e.code==='invalid_argument')ref=null}
+ writing=false;
+ if(dirty&&ref){clearTimeout(tmr);tmr=setTimeout(flush,1500)}
+}
+
+function head(){
+ const d=dateOf(cur),k=dk(d),v=vis(),n=cntOf(k);
+ $('dt').textContent=`${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})`;
+ $('nth').textContent=`${cur+1}일째 / 30일`+(cur!==raw&&raw>=0&&raw<N?(cur<raw?' · 지난 날':' · 미리 보기'):'');
+ $('cnt').textContent=`${n}/${v.length}`;
+ $('pre').textContent=raw<0?'12월 7일에 시작합니다.':raw>=N?'30일이 끝났습니다. 재진 결과를 보고 계속할 항목을 정하세요.':'';
+ $('dots').innerHTML=Array.from({length:N},(_,i)=>{const dd=dateOf(i),c=cntOf(dk(dd));const cl=c>=v.length?'done':c>0?'part':'';return `<i class="${cl}${i===cur?' cur':''}" title="${md(dd)}"></i>`}).join('');
+}
+function stats(a,b){
+ if(b<0)return null;
+ let dn=0,n=0,sum=0,days=0;const fd={},v=vis();
+ for(let j=Math.max(0,a);j<=b;j++){
+  days++;const p=peek(dk(dateOf(j)));
+  if(v.every(x=>p.c[x.k]))dn++;
+  p.p.forEach(e=>{n++;sum+=+e.s||0;String(e.f||'').split(/[,·/\s]+/).filter(Boolean).forEach(w=>{fd[w]=(fd[w]||0)+1})});
+ }
+ return{dn,days,n,avg:n?sum/n:0,top:Object.entries(fd).filter(e=>e[1]>1).sort((x,y)=>y[1]-x[1]).slice(0,3)};
+}
+function weekly(k){
+ const s=stats(cur-6,cur),pv=stats(cur-13,cur-7),w=peek(k).w,any=WS.some((_,i)=>w[i]);
+ const kg=peek(k).kg,pk=cur>=7?peek(dk(dateOf(cur-7))).kg:null,df=kg!==null&&pk!==null?kg-pk:null;
+ return `<article class="mc"><h2>일요일 주간 점검</h2>
+ <div class="kpi"><div><b>${s.dn}/${s.days}</b><span>다 지킨 날</span></div><div><b>${s.n}회</b><span>통증${pv?` (지난주 ${pv.n}회)`:''}</span></div><div><b>${s.avg.toFixed(1)}</b><span>평균 강도</span></div></div>
+ <div class="hpd"><label for="wt">오늘 아침 체중 (kg)</label><input type="number" id="wt" inputmode="decimal" step="0.1" min="20" max="300" value="${kg!==null?kg:''}"><span>${df!==null?`지난주보다 ${df>0?'+':''}${df.toFixed(1)}kg`:''}</span></div>
+ <p>일부러 빼지 않았는데 줄고 있으면 진료 때 꼭 말하세요.</p>
+ <p>${s.top.length?'두 번 이상 적힌 음식: '+s.top.map(([x,c])=>esc(x)+' '+c+'번').join(', ')+'. 다음 주에는 빼 보세요.':'두 번 이상 겹친 음식은 없습니다.'}</p>
+ <h3>이번 주에 이런 증상이 있었나요?</h3>
+ <div class="ws">${WS.map((t,i)=>`<label class="chk sm"><input type="checkbox" data-w="${i}" ${w[i]?'checked':''}> ${t}</label>`).join('')}</div>
+ <p class="alarm" id="alarm" ${any?'':'hidden'}>하나라도 있으면 기다리지 말고 오늘 진료를 받으세요. 피를 토하거나 정신이 흐려지면 119.</p>
+ <p>통증 횟수가 줄지 않으면 재진을 앞당기세요.</p></article>`;
+}
+function ms(){
+ const d=dateOf(cur),k=dk(d),out=[];
+ if(!S.cfg.visit){const late=cur>6;out.push(`<article class="mc${late?' alert':''}"><h2>${late?'아직 진료 전입니다. 가능한 빨리 가세요':'이번 주 소화기내과 진료'}</h2>
+ <div class="cols"><div><h3>요청할 것</h3><ul><li>CRP 재검, 높은 원인 감별(위 말고 다른 원인 포함)</li><li>헬리코박터 검사(요소호기검사 또는 내시경)</li><li>내시경이 필요한지</li></ul></div>
+ <div><h3>가져갈 것</h3><ul><li>이전 혈액검사 결과</li><li>먹는 약·영양제 목록(진통제 포함)</li><li>이 페이지의 통증 기록과 7일 흐름</li></ul></div></div>
+ <label class="chk"><input type="checkbox" data-cfg="visit"> 진료 다녀왔어요</label></article>`)}
+ if(S.cfg.hp){
+  const e=/^\d{4}-\d{2}-\d{2}$/.test(S.cfg.hpEnd||'')?S.cfg.hpEnd:'';let line='항생제를 마지막으로 먹은 날을 넣으면 확인검사 가능 날짜를 계산합니다.';
+  if(e){const[y,m,dd]=e.split('-').map(Number);const t=new Date(y,m-1,dd+28),p=new Date(y,m-1,dd+14);line=`확인검사는 <b>${t.getMonth()+1}월 ${t.getDate()}일 이후</b>에 합니다. 검사 전 2주는 위산억제제를 쉬어야 해서, 의사가 허락하면 <b>${p.getMonth()+1}월 ${p.getDate()}일</b>부터 끊습니다.`}
+  out.push(`<article class="mc"><h2>제균 확인검사 일정</h2><p>항생제는 증상이 나아져도 끝까지 먹습니다.</p><div class="hpd"><label for="hpe">항생제 마지막 날</label><input type="date" id="hpe" value="${e}"></div><p>${line}</p></article>`);
+ }
+ if(!S.cfg.revisit&&cur>=17)out.push(`<article class="mc"><h2>12월 28일 (월) 재진 · CRP 재검</h2><ul><li>진료 때 다른 날짜를 정했으면 그 날짜가 우선입니다.</li><li>CRP가 그대로거나 올랐으면 위 말고 다른 원인을 더 검사해 달라고 요청하세요.</li><li>아래 7일 흐름 화면을 보여주면 경과 설명이 쉽습니다.</li></ul><label class="chk"><input type="checkbox" data-cfg="revisit"> 재진 다녀왔어요</label></article>`);
+ if(d.getDay()===0)out.push(weekly(k));
+ $('ms').innerHTML=out.join('');
+ $('msb').hidden=!out.length;
+}
+function list(){
+ const c=peek(dk(dateOf(cur))).c,v=vis(),gs=[...new Set(v.map(x=>x.g))];
+ $('list').innerHTML=gs.map(g=>`<div class="grp"><h3>${g}</h3>${v.filter(x=>x.g===g).map(x=>`<label class="it${c[x.k]?' on':''}"><input type="checkbox" data-k="${x.k}" ${c[x.k]?'checked':''}><span><b>${x.t}</b>${x.d?`<small>${x.d}</small>`:''}</span></label>`).join('')}</div>`).join('');
+}
+function pain(){
+ const p=peek(dk(dateOf(cur))).p;
+ $('plist').innerHTML=p.length?p.map((e,i)=>`<li><span class="lv">${esc(e.t||'')} · ${esc(+e.s||0)}점</span><span class="fd">${esc(e.f||'')}</span><button data-i="${i}" aria-label="이 기록 지우기">×</button></li>`).join(''):'<li><span class="fd">이 날 기록이 없습니다.</span></li>';
+ if(cur===raw){const n=new Date();$('pt').value=pad(n.getHours())+':'+pad(n.getMinutes())}else if(!$('pt').value)$('pt').value='12:00';
+}
+function trend(){
+ const v=vis();let h='';
+ for(let j=Math.max(0,cur-6);j<=cur;j++){
+  const d=dateOf(j),p=peek(dk(d)),n=v.filter(x=>p.c[x.k]).length,pct=Math.round(n/v.length*100),mx=p.p.reduce((m,e)=>Math.max(m,+e.s||0),0);
+  h+=`<div class="tr"><span class="td2">${md(d)} (${W[d.getDay()]})</span><span class="bar"><i style="width:${pct}%"></i></span><span class="tn">${n}/${v.length}</span><span class="tp${mx>=6?' hi':''}">${p.p.length?`통증 ${p.p.length}회 · 가장 심했을 때 ${mx}점`:'통증 기록 없음'}</span></div>`;
+ }
+ $('trend').innerHTML=h;
+}
+function setsync(){document.querySelectorAll('.set [data-cfg]').forEach(i=>{i.checked=!!S.cfg[i.dataset.cfg]})}
+function render(){head();ms();list();pain();trend();setsync()}
+
+document.addEventListener('change',ev=>{
+ const t=ev.target,k=dk(dateOf(cur));
+ if(t.dataset.k){day(k).c[t.dataset.k]=t.checked;t.closest('.it').classList.toggle('on',t.checked);touch();head();trend();if(dateOf(cur).getDay()===0)ms();return}
+ if(t.dataset.cfg){S.cfg[t.dataset.cfg]=t.checked;touch();render();return}
+ if(t.dataset.w){day(k).w[t.dataset.w]=t.checked;touch();const w=peek(k).w;$('alarm').hidden=!WS.some((_,i)=>w[i]);return}
+ if(t.id==='wt'){const v=parseFloat(t.value),d=day(k);if(isFinite(v)&&v>=20&&v<=300)d.kg=Math.round(v*10)/10;else delete d.kg;touch();ms();return}
+ if(t.id==='hpe'){S.cfg.hpEnd=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:'';touch();ms()}
+});
+$('ps').addEventListener('input',ev=>{$('pso').textContent=ev.target.value});
+$('padd').addEventListener('click',()=>{
+ const k=dk(dateOf(cur)),f=$('pfd').value.trim().slice(0,80),t=/^\d{2}:\d{2}$/.test($('pt').value)?$('pt').value:'';
+ const d=day(k);d.p.push({t,s:+$('ps').value,f,at:Date.now()});d.p.sort((a,b)=>String(a.t).localeCompare(String(b.t)));
+ $('pfd').value='';touch();pain();trend();head();if(dateOf(cur).getDay()===0)ms();
+});
+$('plist').addEventListener('click',ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;day(dk(dateOf(cur))).p.splice(+b.dataset.i,1);touch();pain();trend();if(dateOf(cur).getDay()===0)ms()});
+$('pv').addEventListener('click',()=>{if(cur>0){cur--;render()}});
+$('nx').addEventListener('click',()=>{if(cur<N-1){cur++;render()}});
+$('td').addEventListener('click',()=>{cur=todayI;render()});
+document.addEventListener('keydown',ev=>{if(ev.target.tagName==='INPUT')return;if(ev.key==='ArrowLeft')$('pv').click();if(ev.key==='ArrowRight')$('nx').click()});
+render();
+
+(async()=>{
+ const c=window.claude;
+ if(!c||typeof c.use!=='function'){setSync('local');return}
+ const slow=setTimeout(()=>setSync('slow'),10000);
+ try{
+  const[db,user]=await Promise.all([c.use('db'),c.use('user')]);
+  const id=db&&user?await user.id():null;
+  if(!id){clearTimeout(slow);setSync('local');return}
+  const r=db.doc('data/users/'+id+'/gut30');
+  const snap=await r.get();
+  clearTimeout(slow);
+  ref=r;
+  if(snap.exists){const rem=norm(JSON.parse(JSON.stringify(snap.data())));if(rem.u>S.u){S=rem;cache();render()}else if(S.u>rem.u){dirty=true;flush()}}
+  else if(S.u){dirty=true;flush()}
+  setSync('ok');
+  r.onSnapshot(sn=>{if(!sn.exists||dirty||writing)return;const rem=norm(JSON.parse(JSON.stringify(sn.data())));if(rem.u>S.u){S=rem;cache();render()}},()=>{});
+ }catch(e){clearTimeout(slow);setSync('local')}
+})();
+}
+</script>
+</body>
+</html>
