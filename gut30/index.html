@@ -103,8 +103,14 @@ button{cursor:pointer}
 .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .grp{background:var(--card);border-radius:18px;padding:14px}
 .grp h3{font-size:15px;color:var(--acc);margin:2px 4px 8px}
-.it{display:flex;gap:12px;align-items:flex-start;padding:10px 8px;border-radius:12px;cursor:pointer;min-height:44px}
+.it{padding:10px 8px}
+.itl{display:flex;gap:12px;align-items:flex-start;cursor:pointer;min-height:44px}
 .it+.it{border-top:1px solid var(--line)}
+.how{margin:6px 0 0 36px;font-size:15px}
+.how summary{cursor:pointer;color:var(--acc);font-weight:700;min-height:32px;display:flex;align-items:center}
+.how ol{margin:4px 0 8px;padding-left:1.3em}
+.how li{margin:3px 0}
+.how p{margin:0 0 6px;font-size:14px;color:var(--mut)}
 .it b{display:block;font-size:17px}
 .it small{display:block;font-size:14px;color:var(--mut);line-height:1.45}
 .it.on b{color:var(--acc)}
@@ -227,6 +233,7 @@ const IT=[
  {g:'0이 목표',k:'alc',t:'술 0잔'},
  {g:'0이 목표',k:'nsaid',t:'진통소염제 마음대로 먹지 않기',d:'이부프로펜·아스피린 등. 필요하면 의사·약사와 상의.'},
  {g:'저녁',k:'walk',t:'걷기 30분',d:'숨이 조금 찰 정도로. 복통이 심한 날은 쉬기.'},
+ {g:'저녁',k:'neck',t:'목·어깨 스트레칭 (10분)',d:'목빗근·승모근 풀기.',how:['먼저 목~어깨를 따뜻하게 하고(온찜질이나 샤워 후), 손으로 근육 결을 따라 가볍게 눌러 풉니다.','목빗근: 늘릴 쪽 반대로 고개를 살짝 돌린 채 위쪽(1시·11시 방향)으로 젖혀, 목 옆이 당길 때까지. 15~30초 버티기, 좌우 2~3세트.','승모근: 귀를 어깨 쪽으로 기울이고 반대쪽 손으로 머리를 살짝 눌러 15~30초. 좌우 2~3세트.','문틀을 양손으로 잡고 몸을 앞으로 내밀어 가슴·어깨 앞쪽을 15~30초 늘립니다.','수건이 있으면 영상처럼 수건을 써도 됩니다.'],warn:'세게 하지 말고 살살. 아프거나 저리거나 어지러우면 바로 멈추세요. 평소에는 휴대폰을 눈높이로 들고 턱에 힘을 빼는 습관을 같이 들이면 덜 뭉칩니다.',url:'https://www.instagram.com/reel/DdDpxgPJMNy/'},
  {g:'저녁',k:'late',t:'자기 전에는 먹지 않기'},
  {g:'저녁',k:'log',t:'통증 기록 마치기',d:'아팠으면 아래에 적고, 없었으면 그냥 체크.'}
 ];
@@ -306,7 +313,7 @@ function ms(){
 }
 function list(){
  const c=peek(dk(dateOf(cur))).c,v=vis(),gs=[...new Set(v.map(x=>x.g))];
- $('list').innerHTML=gs.map(g=>`<div class="grp"><h3>${g}</h3>${v.filter(x=>x.g===g).map(x=>`<label class="it${c[x.k]?' on':''}"><input type="checkbox" data-k="${x.k}" ${c[x.k]?'checked':''}><span><b>${x.t}</b>${x.d?`<small>${x.d}</small>`:''}</span></label>`).join('')}</div>`).join('');
+ $('list').innerHTML=gs.map(g=>`<div class="grp"><h3>${g}</h3>${v.filter(x=>x.g===g).map(x=>`<div class="it${c[x.k]?' on':''}"><label class="itl"><input type="checkbox" data-k="${x.k}" ${c[x.k]?'checked':''}><span><b>${x.t}</b>${x.d?`<small>${x.d}</small>`:''}</span></label>${x.how?`<details class="how"><summary>방법 보기</summary><ol>${x.how.map(s=>`<li>${s}</li>`).join('')}</ol><p>${x.warn}</p><a href="${x.url}">원본 영상 보기 (인스타그램)</a></details>`:''}</div>`).join('')}</div>`).join('');
 }
 function pain(){
  const p=peek(dk(dateOf(cur))).p;
